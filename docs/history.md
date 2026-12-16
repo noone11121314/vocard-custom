@@ -128,3 +128,10 @@ YouTube shows the song under "Did you mean: three choppers over mozdok". An
 empty YouTube search now asks YouTube for its correction and searches again
 (57, issue #13) - **v0.9.3**. It went straight to production; the autoplay
 button (#10) is still waiting on staging.
+
+## December
+
+**16 Dec - autoplay for everyone.** Normal members can now turn autoplay on
+or off, as long as they're in the bot's voice channel (59, issue #14). It
+went to production together with the controller's 📻 Autoplay button, which
+had waited on the staging bot since 8 Nov (58, issue #10) - **v0.10.0**.

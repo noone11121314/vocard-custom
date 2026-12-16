@@ -3049,6 +3049,46 @@ choppers over Mozdok".
 
 ---
 
+## Patch 58 — Autoplay on/off toggle button on the Discord controller (issue #10)
+
+User: is there a toggle button for autoplay (random songs based on what was
+added)? There was only `/autoplay` and the dashboard's button.
+
+**Fix:** a 📻 Autoplay button on its own row of the controller, green when on
+and grey when off (`"states": {"on": ..., "off": ...}` in the button config;
+a config without states keeps a static look).
+- `Player.set_autoplay(enabled)` is now the one place every toggle (button,
+  `/autoplay`, dashboard) goes through. It refreshes the controller's buttons
+  in place (`refresh_controller_view`, no new message) so the button never
+  shows the wrong state, and starts a recommended song if nothing is playing.
+- The button also tells the dashboard, like `/autoplay` already did.
+- `settings.json` needs the button row (see `settings.example.json`):
+  production's `default_controller.buttons` got the autoplay row at index 1
+  when this was deployed.
+
+Tests: unit `test_issue10_autoplay_toggle.py` (8).
+
+## Patch 59 — Anyone in the voice channel can turn autoplay on or off (issue #14)
+
+User: let normal members, not just the DJ or admins, turn autoplay on.
+
+**Fix:** `Player.can_toggle_autoplay(member)` replaces the DJ check in
+`/autoplay`, the controller button and the dashboard's `toggleAutoplay`.
+Anyone in the bot's voice channel may toggle it; a member outside it is told
+to join first (the same error as `is_privileged`), so someone elsewhere in
+the server can't switch it under the listeners. Admins and the bot access
+list may toggle it from anywhere. The dashboard never greyed the button out,
+so it needed no change. Clear queue, leave, filters and loop stay DJ-only.
+
+Tests: unit `test_issue14_autoplay_anyone.py` (6): a member in the channel
+may toggle; outside it they're told to join; admins and the bot access list
+from anywhere; the DJ role no longer matters; the dashboard path.
+
+Both were tried on the staging bot first and deployed to production
+together (v0.10.0).
+
+---
+
 ## Staging environment
 
 A second bot (`vocard-staging`, `docker-compose.staging.yml`) runs

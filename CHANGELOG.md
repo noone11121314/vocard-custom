@@ -17,6 +17,7 @@ grouped by topic instead.
 
 | Release | Date | Patches | Highlights |
 |---|---|---|---|
+| [v0.10.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.10.0) | 2026-12-16 | 58-59 (#10, #14) | Autoplay on/off button on the Discord controller; anyone in the voice channel can toggle autoplay |
 | [v0.9.3](https://github.com/noone11121314/vocard-custom/releases/tag/v0.9.3) | 2026-11-12 | 57 (#13) | Fix: a misspelled search plays YouTube's corrected match instead of finding nothing |
 | [v0.9.2](https://github.com/noone11121314/vocard-custom/releases/tag/v0.9.2) | 2026-11-10 | 56 (#12) | Dragging a queue song to the top or bottom of the screen scrolls the list |
 | [v0.9.1](https://github.com/noone11121314/vocard-custom/releases/tag/v0.9.1) | 2026-11-08 | 55 (#11) | Fix: dashboard pages have URLs; Back steps back through them instead of to the login page |
@@ -39,7 +40,10 @@ grouped by topic instead.
 - Normal members remove their own songs from the queue at once, and vote to
   remove a song someone else added (the same vote count as a skip). They can
   also seek, forward, rewind and replay while their own song plays. Clear
-  queue, leave, filters, autoplay and loop stay DJ-only. (54, issue #9)
+  queue, leave, filters and loop stay DJ-only. (54, issue #9)
+- Anyone in the bot's voice channel can turn autoplay on or off, from
+  `/autoplay`, the controller button or the dashboard; admins from anywhere.
+  (59, issue #14)
 - Members with the server's DJ role are no longer refused queue edits when
   the bot's cached copy of their roles is out of date: a refusal is
   re-checked against Discord first. (32)
@@ -64,6 +68,8 @@ grouped by topic instead.
   measured and boosts capped so they can't clip. (10, 26)
 
 ## Playback
+- The Discord controller has a 📻 Autoplay button, green when on, that always
+  shows the real state however autoplay was switched. (58, issue #10)
 - A misspelled search ("three coppers over mozdoz") plays YouTube's
   corrected match ("three choppers over mozdok") instead of finding nothing.
   (57, issue #13)
