@@ -30,6 +30,7 @@ def make_player(autoplay=False, playing=True, controller=True, privileged=True) 
     player.do_next = AsyncMock()
     player._ph = MagicMock(replace=lambda text, variables: text)
     player.is_privileged = lambda member, check_user_join=True: privileged
+    player.can_toggle_autoplay = lambda member: privileged  # issue #14 rule, tested in test_issue14
     player._ipc_client = MagicMock(_is_connected=True)
     player._ipc_connection = True
     player.send_ws = AsyncMock()
@@ -103,7 +104,7 @@ async def test_dj_click_flips_button_tells_dashboard_and_starts_if_idle():
     player.do_next.assert_awaited_once()
 
 
-async def test_non_dj_click_is_refused():
+async def test_click_refused_when_not_allowed():
     player = make_player(autoplay=False, privileged=False)
     button = ctl.AutoPlay(player=player, btn_data=STATES)
     button.send = AsyncMock()

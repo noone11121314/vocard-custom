@@ -412,7 +412,8 @@ async def updatePosition(player: Player, member: Member, data: Dict) -> None:
     await player.seek(position, member);
 
 async def toggleAutoplay(player: Player, member: Member, data: Dict) -> Dict:
-    if not await _is_privileged_fresh(player, member):
+    # Issue #14: anyone in the voice channel, not only the DJ or admins.
+    if not player.can_toggle_autoplay(member):
         return error_msg(player.get_msg('permissions.missingAutoPlay'))
 
     check = bool(data.get("status", False))

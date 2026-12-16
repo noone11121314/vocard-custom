@@ -314,7 +314,7 @@ class AutoPlay(ControlButton):
         )
     
     async def callback(self, interaction: discord.Interaction):
-        if not self.player.is_privileged(interaction.user):
+        if not self.player.can_toggle_autoplay(interaction.user):
             return await self.send(interaction, "permissions.missingAutoPlay", ephemeral=True)
 
         check = not self.player.autoplay

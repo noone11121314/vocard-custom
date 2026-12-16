@@ -849,7 +849,7 @@ class Basic(commands.Cog):
         if not player:
             return await send_localized_message(ctx, "player.errors.noPlayer", ephemeral=True)
 
-        if not player.is_privileged(ctx.author):
+        if not player.can_toggle_autoplay(ctx.author):
             return await send_localized_message(ctx, "permissions.missingAutoPlay", ephemeral=True)
 
         check = not player.settings.get("autoplay", False)

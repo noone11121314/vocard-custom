@@ -377,6 +377,17 @@ class Player(VoiceProtocol):
                 return False        
         return True
     
+    def can_toggle_autoplay(self, user: Member) -> bool:
+        """Issue #14: anyone listening in the bot's voice channel may turn
+        autoplay on or off, not only the DJ or admins. Like is_privileged, it
+        raises if the user isn't in the channel (admins and the bot access
+        list may still toggle it from anywhere)."""
+        if user.id in Config().bot_access_user or user.guild_permissions.manage_guild:
+            return True
+        if not self.is_user_join(user):
+            raise VoicelinkException(self.get_msg('voice.connection.notInChannel').format(user.mention, self.channel.mention))
+        return True
+
     def is_privileged(self, user: Member, check_user_join: bool = True) -> bool:
         """
         Determines if a user has privileged access.
