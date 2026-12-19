@@ -21,6 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+import asyncio
 import re
 import discord
 import voicelink
@@ -36,6 +37,7 @@ from function import (
 )
 
 from voicelink import MongoDBHandler, LangHandler, Config
+from voicelink import cantus
 from voicelink.views import SearchView, QueueView, LinkView, LyricsView, HelpView
 from voicelink.utils import format_ms, format_to_ms, truncate_string, dispatch_message, send_localized_message
 
@@ -87,15 +89,27 @@ class Basic(commands.Cog):
             node = voicelink.NodePool.get_node()
             if not node:
                 return []
-            
-            tracks: list[voicelink.Track] = await node.get_tracks(current, requester=interaction.user)
-            if not tracks:
-                return []
-            
+
+            # Issue #15: the person's own Cantus library first, searched
+            # alongside YouTube so it adds no waiting.
+            library_task = asyncio.create_task(cantus.library_matches(interaction.user.id, current, limit=5)) if cantus.is_plain_search(current) else None
+            try:
+                tracks = await node.get_tracks(current, requester=interaction.user)
+            except Exception:
+                tracks = None
+            songs, _ = await library_task if library_task else ([], None)
+
             if isinstance(tracks, voicelink.Playlist):
                 tracks = tracks.tracks
+            tracks = tracks or []
 
-            return [app_commands.Choice(name=truncate_string(f"🎵 [{track.formatted_length}] {track.author} - {track.title}", 100), value=track.uri) for track in tracks]
+            choices = [
+                app_commands.Choice(name=truncate_string(f"📀 Cantus · [{format_ms(int(song.get('duration_ms') or 0))}] {song.get('artists') or 'Unknown'} - {song.get('title') or 'Unknown'}", 100),
+                                    value=f"{cantus.CHOICE_PREFIX}{song['id']}"[:100])
+                for song in songs
+            ]
+            choices += [app_commands.Choice(name=truncate_string(f"🎵 [{track.formatted_length}] {track.author} - {track.title}", 100), value=track.uri) for track in tracks]
+            return choices[:25]
         
         # Patch 46: Cantus songs can't be replayed by URL (use /cantus play).
         history = {track["identifier"]: track for track_id in reversed(await MongoDBHandler.get_user(interaction.user.id, d_type="history")) if (track := voicelink.Track.decode(track_id))["uri"] and track.get("sourceName") != "cantus"}
@@ -113,6 +127,25 @@ class Basic(commands.Cog):
 
         await send_localized_message(ctx, "voice.connection.connect", player.channel)
                 
+    async def _library_track(self, author: discord.Member, query: str):
+        """Issue #15: the Track to play from `author`'s own Cantus library for
+        a /play query, or None to search as usual."""
+        query = query.strip()
+        try:
+            if query.startswith(cantus.CHOICE_PREFIX):
+                song_id = query[len(cantus.CHOICE_PREFIX):]
+                song = await cantus.song_by_id(author.id, song_id) if song_id else None
+                if not song:
+                    return None
+                return cantus.build_track(song, author.id, author, await cantus.server_of(author.id))
+            if not cantus.is_plain_search(query):
+                return None
+            songs, server = await cantus.library_matches(author.id, query, limit=5)
+            best = next((s for s in songs if cantus.matches_all_words(query, s)), None)
+            return cantus.build_track(best, author.id, author, server) if best else None
+        except cantus.CantusError:
+            return None
+
     @commands.hybrid_command(name="play", aliases=get_aliases("play"))
     @app_commands.describe(
         query="Input a query or a searchable link.",
@@ -135,6 +168,18 @@ class Basic(commands.Cog):
 
         if ctx.interaction:
             await ctx.interaction.response.defer()
+
+        # Issue #15: a song picked from the Cantus suggestions, or a typed
+        # search that a song in the person's own Cantus library matches word
+        # for word, plays from the library.
+        library_track = await self._library_track(ctx.author, query)
+        if library_track:
+            try:
+                await player.add_track(library_track, start_time=format_to_ms(start), end_time=format_to_ms(end))
+                return await ctx.send(f"Added **{library_track.title}** - {library_track.author} from your Cantus library.")
+            finally:
+                if not player.is_playing:
+                    await player.do_next()
 
         tracks = await player.get_tracks(query, requester=ctx.author)
         if not tracks:

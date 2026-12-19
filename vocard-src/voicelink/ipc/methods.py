@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import logging, time, re
+import asyncio, logging, time, re
 
 from typing import Any, List, Dict, Union, Optional, TYPE_CHECKING
 
@@ -313,11 +313,28 @@ async def getTracks(bot: commands.Bot, data: Dict) -> Dict:
 
     if query:
         payload = {"op": "getTracks", "userId": data.get("userId"), "callback": data.get("callback")}
-        tracks = await NodePool.get_node().get_tracks(query=query, requester=None)
-        if not tracks:
+        # Issue #15: the search box also lists the person's own Cantus songs, first.
+        library_task = None
+        if data.get("callback") == "search-result-tracks" and data.get("userId"):
+            from voicelink import cantus
+            if cantus.is_plain_search(query):
+                library_task = asyncio.create_task(cantus.library_matches(int(data["userId"]), query, limit=5))
+        try:
+            tracks = await NodePool.get_node().get_tracks(query=query, requester=None)
+        except Exception:
+            if not library_task:
+                raise
+            tracks = None
+        library = []
+        if library_task:
+            from voicelink import cantus
+            songs, server = await library_task
+            library = [cantus.build_track(song, int(data["userId"]), None, server).track_id for song in songs]
+
+        if not tracks and not library:
             return payload
 
-        payload["tracks"] = [ track.track_id for track in (tracks.tracks if isinstance(tracks, Playlist) else tracks ) ]
+        payload["tracks"] = library + [ track.track_id for track in ((tracks.tracks if isinstance(tracks, Playlist) else tracks) or []) ]
         return payload
 
 async def searchAndPlay(player: Player, member: Member, data: Dict) -> None:
@@ -1042,6 +1059,15 @@ async def cantusDisconnect(bot: commands.Bot, data: Dict) -> Dict:
     return await cantusStatus(bot, data, "Disconnected - your token is forgotten.")
 
 
+async def cantusSearchToo(bot: commands.Bot, data: Dict) -> Dict:
+    """Issue #15: Settings -> Cantus "Also search my Cantus library"."""
+    from voicelink import cantus
+    on = bool(data.get("enabled"))
+    if not await cantus.set_search_too(int(data.get("userId")), on):
+        return await cantusStatus(bot, data, "Connect your Cantus account first.", ok=False)
+    return await cantusStatus(bot, data, "Your Cantus library is searched too." if on else "Only YouTube is searched now.")
+
+
 async def getFullHistory(bot: commands.Bot, data: Dict) -> Dict:
     """Patch 45: the full history page, 100 songs at a time - each song once,
     at the last time it was played/added, with how many times - newest first.
@@ -1287,6 +1313,7 @@ METHODS: Dict[str, Union[SystemMethod, PlayerMethod]] = {
     "getFullHistory": SystemMethod(getFullHistory, credit=2),
     "cantusStatus": SystemMethod(cantusStatus, credit=2),
     "cantusDisconnect": SystemMethod(cantusDisconnect, credit=5),
+    "cantusSearchToo": SystemMethod(cantusSearchToo, credit=2),
     "cantusSave": SystemMethod(cantusSave, credit=10),
     "cantusSongs": SystemMethod(cantusSongs, credit=2),
     "cantusPlaylists": SystemMethod(cantusPlaylists, credit=2),

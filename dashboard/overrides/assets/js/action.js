@@ -1757,6 +1757,10 @@ $(document).ready(function () {
                 $("#cantus-message").removeClass("error").text("Checking…")
                 return player.send({ op: "cantusSave", code, server })
             }
+            if ($target.is("#cantus-search-too")) {  // Issue #15
+                $("#cantus-message").removeClass("error").text("Saving…")
+                return player.send({ op: "cantusSearchToo", enabled: $target.is(":checked") })
+            }
             if ($target.closest("#cantus-disconnect").length) {
                 $("#cantus-message").removeClass("error").text("Disconnecting…")
                 return player.send({ op: "cantusDisconnect" })

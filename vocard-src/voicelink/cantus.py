@@ -286,9 +286,11 @@ async def connect_token(discord_id: int, server: str, token: str) -> Dict[str, A
     me_ = await api("GET", "/me", account={"server": server, "token": token})
     from .mongodb import MongoDBHandler
     _forget_links_of(discord_id)
-    await MongoDBHandler.set_cantus_link(discord_id, {
-        "server": server, "token": token, "username": me_.get("username"), "connected_at": time.time(),
-    })
+    old = await MongoDBHandler.get_cantus_link(discord_id) or {}
+    link = {"server": server, "token": token, "username": me_.get("username"), "connected_at": time.time()}
+    if "search_too" in old:  # issue #15: a new token keeps the choice
+        link["search_too"] = bool(old["search_too"])
+    await MongoDBHandler.set_cantus_link(discord_id, link)
     return me_
 
 
@@ -298,7 +300,8 @@ async def status(discord_id: int) -> Dict[str, Any]:
     link = await MongoDBHandler.get_cantus_link(discord_id)
     result: Dict[str, Any] = {"connected": False, "defaultServer": base_url()}
     if link and link.get("token"):
-        result.update(connected=True, server=link.get("server"), username=link.get("username"), tokenHint=token_hint(link["token"]))
+        result.update(connected=True, server=link.get("server"), username=link.get("username"), tokenHint=token_hint(link["token"]),
+                      searchToo=bool(link.get("search_too", True)))
         try:
             me_ = await me(discord_id)
             result.update(username=me_.get("username") or result["username"], songs=me_.get("songs"))
@@ -344,6 +347,86 @@ async def playlist(discord_id: int, playlist_id: str) -> Dict[str, Any]:
 
 async def server_of(discord_id: int) -> str:
     return (await _account(discord_id))["server"]
+
+
+# --- searching the library from /play and the dashboard (issue #15) ---------------
+#
+# "Also search my Cantus library": on by default once someone has connected
+# Cantus. /play suggestions and the dashboard's search box list their own
+# library's matches first; a typed /play plays from the library when a song
+# there matches every word typed (accents and case ignored), else YouTube.
+# Only ever the asking person's own library; failures stay quiet so a slow or
+# offline Cantus never breaks a normal search.
+
+LIBRARY_SEARCH_TIMEOUT = 3.0
+_WORD_RE = re.compile(r"\w+")
+
+
+async def search_too(discord_id: int) -> bool:
+    """True if this person has Cantus connected and hasn't turned the option off."""
+    from .mongodb import MongoDBHandler
+    try:
+        link = await MongoDBHandler.get_cantus_link(discord_id)
+    except Exception:
+        return False
+    return bool(link and link.get("token") and link.get("server") and link.get("search_too", True))
+
+
+async def set_search_too(discord_id: int, on: bool) -> bool:
+    """Saves the option; False if Cantus isn't connected."""
+    from .mongodb import MongoDBHandler
+    link = await MongoDBHandler.get_cantus_link(discord_id)
+    if not link or not link.get("token"):
+        return False
+    link = {k: v for k, v in link.items() if k != "_id"}
+    link["search_too"] = bool(on)
+    await MongoDBHandler.set_cantus_link(discord_id, link)
+    return True
+
+
+def _words(text: str) -> List[str]:
+    """Lower-case words with accents removed ("Sơn Tùng" -> ["son", "tung"])."""
+    import unicodedata
+    text = unicodedata.normalize("NFKD", str(text or "").replace("đ", "d").replace("Đ", "D"))
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return _WORD_RE.findall(text.casefold())
+
+
+def matches_all_words(query: str, song: Dict[str, Any]) -> bool:
+    """Every word typed appears in the song's title or artists."""
+    wanted = _words(query)
+    if not wanted:
+        return False
+    have = set(_words(f"{song.get('title', '')} {song.get('artists', '')}"))
+    return all(w in have for w in wanted)
+
+
+async def library_matches(discord_id: int, query: str, limit: int = 5) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    """(songs, server) from this person's library for `query`, best first:
+    songs matching every word typed come before the rest, otherwise in
+    Cantus's order. ([], None) if the option is off, Cantus isn't connected
+    or doesn't answer within LIBRARY_SEARCH_TIMEOUT."""
+    if not query.strip() or not await search_too(discord_id):
+        return [], None
+    try:
+        acct = await _account(discord_id)
+        params = {"limit": max(1, min(int(limit) * 2, 50)), "q": query}
+        data = await asyncio.wait_for(api("GET", "/songs", params=params, account=acct), LIBRARY_SEARCH_TIMEOUT)
+    except (CantusError, asyncio.TimeoutError) as e:
+        logger.info(f"Cantus library search skipped for {discord_id}: {e!r}")
+        return [], None
+    songs = [s for s in data.get("songs", []) if isinstance(s, dict) and s.get("id")]
+    songs.sort(key=lambda s: not matches_all_words(query, s))  # stable: keeps Cantus's order otherwise
+    return songs[:limit], acct["server"]
+
+
+def is_plain_search(query: str) -> bool:
+    """A typed search (not a link and not a "ytsearch:"-style prefixed one)."""
+    q = (query or "").strip()
+    return bool(q) and not re.match(r"^[a-z][a-z0-9+.-]*:", q, re.I)
+
+
+CHOICE_PREFIX = "cantus-song:"
 
 
 # --- tracks and privacy --------------------------------------------------------

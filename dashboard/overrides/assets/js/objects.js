@@ -600,6 +600,20 @@ const methods = {
             $server.val(data.defaultServer || "");
         }
 
+        // Issue #15: "Also search my Cantus library" - built here, and only
+        // shown when the bot reports the option (a bot without it sends no
+        // searchToo), so there's no template change.
+        if (!$("#cantus-search-too-row").length) {
+            $("#cantus-form .cantus-actions").before(
+                '<label id="cantus-search-too-row" style="display: none; align-items: center; gap: 8px; font-size: 0.95em; opacity: 1; margin: 4px 0 0; cursor: pointer">' +
+                '<input type="checkbox" id="cantus-search-too" style="width: auto; margin: 0"> ' +
+                'Also search my Cantus library when I search for songs (/play and the search box)</label>'
+            );
+        }
+        const hasOption = data.connected && data.searchToo !== undefined;
+        $("#cantus-search-too-row").css("display", hasOption ? "flex" : "none");
+        if (hasOption) $("#cantus-search-too").prop("checked", !!data.searchToo);
+
         $("#cantus-message").removeClass("error").text("");
         if (data.message !== undefined) $("#cantus-message").toggleClass("error", data.ok === false).text(data.message);
     },
@@ -1035,7 +1049,7 @@ const methods = {
                     }" onerror="this.src='/static/img/notFound.png'" alt="">
                             <div class="track-info">
                                 <p class="title">${track.title}</p>
-                                <p class="description">${track.author}</p>
+                                <p class="description">${cantusTagHtml(track)}${track.author}</p>
                             </div>
                         </div>
                         <p>${track.isStream ? "LIVE" : msToReadableTime(track.length)

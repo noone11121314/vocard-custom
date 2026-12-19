@@ -92,6 +92,19 @@ class Cantus(commands.Cog, name="cantus"):
         else:
             await interaction.followup.send("You weren't connected to Cantus.", ephemeral=True)
 
+    @group.command(name="search", description="Also search your Cantus library when you use /play or the dashboard search.")
+    @app_commands.describe(enabled="On: your own songs show up first and play from Cantus when they match")
+    async def search(self, interaction: discord.Interaction, enabled: bool) -> None:
+        # Issue #15
+        await interaction.response.defer(ephemeral=True)
+        if not await cantus.set_search_too(interaction.user.id, enabled):
+            return await interaction.followup.send("Connect your Cantus account first:\n" + _steps(), ephemeral=True)
+        if enabled:
+            text = "On: /play and the dashboard search look in your Cantus library too. A song there that matches every word you type plays from Cantus."
+        else:
+            text = "Off: /play and the dashboard search only look on YouTube. /cantus play still searches your library."
+        await interaction.followup.send(text, ephemeral=True)
+
     # --- playing -----------------------------------------------------------
 
     async def _player_for(self, interaction: discord.Interaction):
