@@ -135,3 +135,11 @@ button (#10) is still waiting on staging.
 or off, as long as they're in the bot's voice channel (59, issue #14). It
 went to production together with the controller's 📻 Autoplay button, which
 had waited on the staging bot since 8 Nov (58, issue #10) - **v0.10.0**.
+
+**19 Dec - your library in every search.** Some songs wouldn't play: YouTube
+had started refusing the server's IPv4 address with "Sign in to confirm
+you're not a bot", and no new song had been downloaded since 12 Dec (over
+IPv6 the same download works). The same day, searches started looking in
+your own Cantus library too: `/play` suggestions and the dashboard search
+show your songs first, and a typed `/play` plays from Cantus when a song
+there matches every word (60, issue #15) - **v0.11.0**.

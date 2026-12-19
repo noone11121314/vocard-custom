@@ -3089,6 +3089,44 @@ together (v0.10.0).
 
 ---
 
+## Patch 60 — Song searches also look in your own Cantus library (issue #15)
+
+User: when searching songs in Vocard, search my Cantus library too, as an
+option.
+
+**Option:** "Also search my Cantus library", per person, on by default once
+Cantus is connected. Stored as `search_too` in the person's `CantusLinks`
+record (`cantus.search_too` / `set_search_too`); a new token keeps the
+choice. Switched in dashboard Settings -> Cantus (a checkbox built by
+`cantusStatus` in objects.js, shown only when the bot reports `searchToo`;
+IPC `cantusSearchToo`) or with `/cantus search enabled:`.
+
+**Where it searches** (`cantus.library_matches`: `GET /songs?q=`, the
+person's own token, 3s limit, quiet on any failure; songs matching every
+word typed are put first):
+- `/play` suggestions: up to 5 library songs first ("📀 Cantus · ..."),
+  value `cantus-song:<id>`; the YouTube search runs at the same time.
+- `/play` (typed, picked, or the song-request channel):
+  `Basic._library_track` plays a picked suggestion, or a typed search when
+  a library song matches **every word** (`matches_all_words`: title and
+  artists, accents and case ignored, đ = d); otherwise YouTube as before.
+  Links and `xx:`-prefixed searches skip the library.
+- The dashboard search box (`getTracks` with callback
+  `search-result-tracks`): up to 5 library songs first, with the Cantus tag.
+  Other `getTracks` lookups (playlist pages, recommendations) are unchanged.
+
+Library songs are the usual private Cantus tracks (Patch 46): only the owner
+can queue them.
+
+Checked live against Cantus: exact, lower-case and accent-free searches find
+the song (Cantus's own search already ignores accents), about 250ms each. A
+hand-off note for the Cantus side (relevance order, an optional `match`
+field) was written outside the repo; nothing there is blocking.
+
+Tests: unit `test_issue15_cantus_search.py` (27).
+
+---
+
 ## Staging environment
 
 A second bot (`vocard-staging`, `docker-compose.staging.yml`) runs

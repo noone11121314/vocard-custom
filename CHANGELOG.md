@@ -17,6 +17,7 @@ grouped by topic instead.
 
 | Release | Date | Patches | Highlights |
 |---|---|---|---|
+| [v0.11.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.11.0) | 2026-12-19 | 60 (#15) | Song searches also look in your own Cantus library |
 | [v0.10.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.10.0) | 2026-12-16 | 58-59 (#10, #14) | Autoplay on/off button on the Discord controller; anyone in the voice channel can toggle autoplay |
 | [v0.9.3](https://github.com/noone11121314/vocard-custom/releases/tag/v0.9.3) | 2026-11-12 | 57 (#13) | Fix: a misspelled search plays YouTube's corrected match instead of finding nothing |
 | [v0.9.2](https://github.com/noone11121314/vocard-custom/releases/tag/v0.9.2) | 2026-11-10 | 56 (#12) | Dragging a queue song to the top or bottom of the screen scrolls the list |
@@ -68,6 +69,10 @@ grouped by topic instead.
   measured and boosts capped so they can't clip. (10, 26)
 
 ## Playback
+- Searches also look in your own Cantus library (option, on once Cantus is
+  connected): `/play` suggestions and the dashboard search list your songs
+  first, and a typed `/play` plays from your library when a song there matches
+  every word, accents ignored. (60, issue #15)
 - The Discord controller has a 📻 Autoplay button, green when on, that always
   shows the real state however autoplay was switched. (58, issue #10)
 - A misspelled search ("three coppers over mozdoz") plays YouTube's
