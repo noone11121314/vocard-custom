@@ -1589,22 +1589,82 @@ class Player(VoiceProtocol):
         self._logger.debug(f"Player in {self.guild.name}({self.guild.id}) has been applied a {filter.tag} filter.")
         return self._filters
 
-    async def clear_queue(self, queue_type: str, requester: Member = None) -> None:
-        """Clears the queue or the history of tracks."""
+    # Issue #22: the last cleared queue, {"tracks": [Track], "at": monotonic
+    # time}, until it's restored, replaced by the next clear, or the bot leaves.
+    cleared: Optional[Dict[str, Any]] = None
+
+    def cleared_payload(self) -> Optional[Dict[str, Any]]:
+        """The last cleared queue as dashboards get it, or None."""
+        if not self.cleared:
+            return None
+        return {
+            "tracks": [{"trackId": t.track_id, "requesterId": str(t.requester.id)} for t in self.cleared["tracks"]],
+            "age": int(time.monotonic() - self.cleared["at"]),
+        }
+
+    async def restore_cleared(self, requester: Member = None) -> int:
+        """Issue #22: puts the last cleared queue back in the same order, ahead
+        of everything added since. Songs someone already added back are not
+        added twice; songs that don't fit stay available. Returns how many
+        songs were restored."""
+        if not self.cleared:
+            return 0
+
+        waiting = [t.track_id for t in self.queue.tracks()]
+        taken = set() if self.queue._allow_duplicate else {t.uri for t in self.queue.tracks(incTrack=self.has_dequeued_track)}
+        tracks: List[Track] = []
+        for track in self.cleared["tracks"]:
+            if track.track_id in waiting:
+                waiting.remove(track.track_id)
+            elif track.uri not in taken:
+                tracks.append(track)
+
+        room = max(0, self.queue._size - self.queue.count)
+        tracks, left = tracks[:room], tracks[room:]
+        if left:
+            self.cleared["tracks"] = left
+        else:
+            self.cleared = None
+        self.queue._queue[self.queue._position:self.queue._position] = tracks
+
+        if self.is_ipc_connected:
+            await self.send_ws({
+                "op": "restoreQueue",
+                "tracks": [{"trackId": t.track_id, "requesterId": str(t.requester.id)} for t in tracks],
+                "cleared": self.cleared_payload(),
+            }, requester)
+        if tracks:
+            self._logger.debug(f"Player in {self.guild.name}({self.guild.id}) has restored {len(tracks)} cleared tracks.")
+            if any(not m.bot for m in self.channel.members):
+                self._cancel_inactive_cleanup_timer()
+            self._prefetch_next_direct_track()
+            if not self.is_playing:
+                await self.do_next()
+        return len(tracks)
+
+    async def clear_queue(self, queue_type: str, requester: Member = None) -> Optional[Dict[str, Any]]:
+        """Clears the queue or the history of tracks. Returns what a cleared
+        queue held (see `cleared`), None if there was nothing in it."""
         queue_type = queue_type.lower()
+        group = None
         if queue_type == 'history':
             # Patch 34: has_dequeued_track, not is_playing - while a song is
             # still caching it's already off the queue but not "playing" yet,
             # and clearing the history used to delete it too.
             self.queue.history_clear(self.has_dequeued_track)
         elif queue_type == "queue":
+            # Clearing an empty queue keeps the last cleared one.
+            if tracks := self.queue.tracks():
+                group = self.cleared = {"tracks": tracks, "at": time.monotonic()}
             self.queue.clear()
         
         if self.is_ipc_connected:
             await self.send_ws({
                 "op": "clearQueue",
-                "queueType": queue_type
+                "queueType": queue_type,
+                "cleared": self.cleared_payload()
             }, requester)
+        return group
 
     async def remove_filter(self, filter_tag: str, requester: Member = None, fast_apply: bool = False) -> Filters:
         self._filters.remove_filter(filter_tag=filter_tag)

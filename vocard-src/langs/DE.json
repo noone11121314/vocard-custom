@@ -237,6 +237,9 @@
         "management": {
             "title": "Kommende Warteschlange:",
             "cleared": "Alle Tracks in `{0}` wurden gelöscht",
+            "undo": "Rückgängig",
+            "restored": "`{0}` Songs wurden in der Warteschlange wiederhergestellt.",
+            "nothingToRestore": "Es gibt keine geleerte Warteschlange zum Wiederherstellen.",
             "removed": "`{0}` Tracks wurden aus der Warteschlange entfernt.",
             "swapped": "`{0}` und `{1}` wurden ausgetauscht.",
             "moved": "`{0}` zu `{1}` verschoben"

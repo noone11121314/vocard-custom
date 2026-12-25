@@ -773,6 +773,7 @@ const methods = {
         player.repeat = data?.repeatMode;
         player.channelName = data?.channelName;
         player.autoplay = data?.autoplay;
+        player.setCleared(data?.cleared);
         if (typeof data?.volume === "number") player.volume = data.volume;
         player.updateVolumeView(data?.volume);
         // Volume is open to every member in the channel, not just the DJ -
@@ -1255,8 +1256,25 @@ const methods = {
         player.updateCurrentQueuePos();
     },
 
+    // Issue #22: a cleared queue is back, ahead of anything added since.
+    restoreQueue: function (player, data) {
+        const tracks = player.decodeTracks(data.tracks);
+        player.queue.splice(player.serverBase() + 1, 0, ...tracks);
+        player.setCleared(data.cleared);
+        if (tracks.length) {
+            player.tm.showToast(data["requesterId"], `Restored ${tracks.length} song${tracks.length === 1 ? "" : "s"} to the queue.`);
+        }
+        if (player.hasActiveTrack) {
+            player.updateCurrentQueuePos();
+        } else {
+            player.updateQueueList();
+        }
+    },
+
     clearQueue: function (player, data) {
         let queueType = data?.queueType;
+        const hadSongs = player.queue.length > player.serverBase() + 1;
+        if (data?.cleared !== undefined) player.setCleared(data.cleared);
         if (queueType === "queue") {
             // Clear all tracks after the current position
             player.queue.splice(player.serverBase() + 1);
@@ -1270,7 +1288,11 @@ const methods = {
 
         player.tm.showToast(
             data["requesterId"],
-            formatString(localeTexts.clearQueue, data.queueType)
+            formatString(localeTexts.clearQueue, data.queueType) +
+            // Issue #22: the bot allows it for DJs only, like clearing.
+            (queueType === "queue" && hadSongs && player.cleared && player.isDJ
+                ? `<span class="undo-clear" style="margin-left: 0.75rem; font-weight: 700; text-decoration: underline; cursor: pointer;">Undo</span>`
+                : "")
         );
         player.updateCurrentQueuePos();
     },
@@ -1736,6 +1758,7 @@ class Player {
         this.isTrackLoading = false;
         this.loadingTrackId = null;
         this.hasActiveTrack = false;
+        this.setCleared(null);  // Issue #22; initPlayer sends it again
         // Deliberately NOT reset here: prefetchStatuses/cacheStats (see their
         // constructor assignments for the real first-time init). init() also
         // runs for a same-guild resync (trackUpdate sends "initPlayer" when
@@ -1891,6 +1914,76 @@ class Player {
     // alone is only right while a song is current: when idle it already
     // points at the next song, so every conversion was off by one.
     // Patch 38: array index where "Next in queue" begins.
+    // Issue #22: [{trackId, requesterId}] from the bot -> tracks
+    decodeTracks(tracks) {
+        return (tracks || []).map((track) => {
+            try {
+                return decode(track.trackId, this.users[track.requesterId]);
+            } catch (error) {
+                console.error(`Failed to decode track id ${track?.trackId}: ${error}`);
+                return null;
+            }
+        }).filter((track) => track !== null);
+    }
+
+    // Issue #22: the last cleared queue, listed on top of the History panel.
+    setCleared(cleared) {
+        const tracks = this.decodeTracks(cleared?.tracks);
+        this.cleared = tracks.length ? { tracks, at: Date.now() - (cleared.age || 0) * 1000 } : null;
+        this.showAllCleared = false;
+        this.updateClearedView();
+    }
+
+    updateClearedView() {
+        this.updateClearedNote();
+        let $box = $("#cleared-queue");
+        if (!this.cleared) {
+            $box.remove();
+            return;
+        }
+        if (!$box.length) {
+            $box = $(`<div class="section" id="cleared-queue" style="margin-bottom: 0.75rem;"></div>`).prependTo("#history-section");
+        }
+        // Other people's Cantus songs stay hidden here too (Patch 46).
+        const visible = this.cleared.tracks.filter((track) => !isForeignCantus(track, this.userId));
+        const shown = this.showAllCleared ? visible : visible.slice(0, 3);
+        const count = this.cleared.tracks.length;
+        const more = visible.length > 3
+            ? `<p id="cleared-toggle-all" style="cursor: pointer; color: var(--text-muted); font-size: 0.8rem; margin: 0 0.625rem;">${this.showAllCleared ? "Show less" : `Show all ${visible.length}`}</p>`
+            : "";
+        $box.html(`
+            <div class="header">
+                <div>
+                    <h4>Cleared queue</h4>
+                    <div id="cleared-info" style="color: var(--text-muted); font-size: 0.75rem;">${count} song${count === 1 ? "" : "s"}, <em id="cleared-age" style="font-style: normal;"></em></div>
+                </div>
+                ${this.isDJ ? `<p id="restore-queue" title="Put these songs back in the queue" style="color: var(--primary); font-weight: 600;">Restore</p>` : ""}
+            </div>
+            <div class="queue" id="cleared-tracks">${shown.map((track) => buildQueueTrackHtml(track)).join("")}</div>
+            ${more}`);
+        this.updateClearedAge();
+    }
+
+    // While nothing is queued after a clear, the queue panel offers Undo too:
+    // on a phone the panel covers the pop-up.
+    updateClearedNote(historyOpen = $("#history-section").is(":visible")) {
+        $("#cleared-note").remove();
+        if (!this.cleared || !this.isDJ || historyOpen || this.queue.length > this.upcomingStart()) return;
+        const count = this.cleared.tracks.length;
+        $(`<div class="section" id="cleared-note"><div class="header">
+            <p style="cursor: default;">Cleared ${count} song${count === 1 ? "" : "s"}</p>
+            <p id="undo-clear-note" title="Put these songs back in the queue" style="color: var(--primary); font-weight: 600;">Undo</p>
+        </div></div>`).insertBefore("#history-section");
+    }
+
+    updateClearedAge() {
+        if (!this.cleared) return;
+        const minutes = Math.floor((Date.now() - this.cleared.at) / 60000);
+        const hours = Math.floor(minutes / 60);
+        const ago = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+        $("#cleared-age").text(minutes < 1 ? "just now" : hours < 1 ? ago(minutes, "minute") : ago(hours, "hour"));
+    }
+
     upcomingStart() {
         return this.hasActiveTrack ? this.currentQueuePosition + 1 : this.currentQueuePosition;
     }
@@ -2165,6 +2258,7 @@ class Player {
             `<p class="history-empty" style="color: var(--text-muted); font-size: 0.85rem; padding: 0.5rem 0;">No songs played in this server yet.</p>`
         );
         this.refreshOpenTrackMenu(upcomingStart, historyEnd);
+        this.updateClearedNote();  // Issue #22
     }
 
     // Issue #7: this redraw (a song added, the next song starting) used to

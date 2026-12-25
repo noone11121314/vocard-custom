@@ -17,6 +17,7 @@ grouped by topic instead.
 
 | Release | Date | Patches | Highlights |
 |---|---|---|---|
+| [v0.15.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.15.0) | 2026-12-25 | 67 (#22) | A cleared queue can be restored: from the History panel, or with Undo |
 | [v0.14.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.14.0) | 2026-12-25 | 66 (#21) | Autoplay keeps the queue filled, 10 songs at a time; songs people add play first |
 | [v0.13.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.13.0) | 2026-12-25 | 64-65 (#19, #20) | Recommendations start with your own Cantus songs by the same artist; a dot shows when repeat is on |
 | [v0.12.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.12.0) | 2026-12-25 | 62-63 (#16, #18) | DJ users: make specific people DJ without the DJ role; better Cantus library matches |
@@ -129,6 +130,9 @@ grouped by topic instead.
   at the same position, and keeps the paused state. (18, 20, 23, 25)
 
 ## Dashboard
+- The last cleared queue is listed on top of the History panel: Restore puts
+  it back in order, and clicking a song adds just that one. Undo also shows in
+  the pop-up, the empty queue panel and on `/clear`'s message. (67, issue #22)
 - A song's page lists your own Cantus songs by the same artist first, then
   YouTube's recommendations. (65, issue #20)
 - A small dot under the repeat icon shows that repeat is on, for one song or

@@ -198,6 +198,7 @@ async def initPlayer(player: Player, member: Member, data: Dict) -> Dict:
         "isDj": await _is_privileged_fresh(player, member, check_user_join=False),
         "autoplay": player.settings.get("autoplay", False),
         "volume": player.volume,
+        "cleared": player.cleared_payload(),
         "filters": [{"tag": filter.tag, "scope": filter.scope, "payload": filter.payload} for filter in player.filters.get_filters()],
         "availableFilters": available_filters,
         "prefetchStatuses": prefetch_statuses,
@@ -399,6 +400,12 @@ async def removeTrack(player: Player, member: Member, data: Dict) -> None:
 async def clearQueue(player: Player, member: Member, data: Dict) -> None:
     queue_type = data.get("queueType", "").lower()
     await player.clear_queue(queue_type, member)
+
+@require_permission()
+async def restoreQueue(player: Player, member: Member, data: Dict) -> Optional[Dict]:
+    # Issue #22: undo "Clear queue" - DJs only, like clearing.
+    if not await player.restore_cleared(member):
+        return error_msg(player.get_msg("queue.management.nothingToRestore"), user_id=member.id)
 
 async def updateVolume(player: Player, member: Member, data: Dict) -> None:
     if "mute" in data:
@@ -1387,6 +1394,7 @@ METHODS: Dict[str, Union[SystemMethod, PlayerMethod]] = {
     "repeatTrack": PlayerMethod(repeatTrack),
     "removeTrack": PlayerMethod(removeTrack),
     "clearQueue": PlayerMethod(clearQueue),
+    "restoreQueue": PlayerMethod(restoreQueue),
     "updateVolume": PlayerMethod(updateVolume, credit=2),
     "updatePause": PlayerMethod(updatePause),
     "updatePosition": PlayerMethod(updatePosition),

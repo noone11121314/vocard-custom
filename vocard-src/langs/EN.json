@@ -247,6 +247,9 @@
         "management": {
             "title": "Upcoming Queue:",
             "cleared": "Cleared all tracks in the `{0}`",
+            "undo": "Undo",
+            "restored": "Restored `{0}` songs to the queue.",
+            "nothingToRestore": "There is no cleared queue to restore.",
             "removed": "`{0}` tracks were removed from the queue.",
             "swapped": "`{0}` and `{1}` have been swapped",
             "moved": "Moved `{0}` to `{1}`"

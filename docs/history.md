@@ -158,4 +158,6 @@ The same day, a song's recommendations started with your own Cantus songs by
 that artist (65, issue #20), and the repeat icon got a dot while repeat is on
 (64, issue #19) - **v0.13.0**. And autoplay stopped waiting for an empty
 queue: it now adds 10 songs whenever fewer than 20 are waiting, behind the
-songs people add (66, issue #21) - **v0.14.0**.
+songs people add (66, issue #21) - **v0.14.0**. Last, clearing the queue
+stopped being final: the cleared songs wait on top of the History panel, with
+Restore and Undo (67, issue #22) - **v0.15.0**.

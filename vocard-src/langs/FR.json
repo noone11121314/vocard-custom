@@ -238,6 +238,9 @@
         "management": {
             "title": "File à venir :",
             "cleared": "Tous les morceaux dans `{0}` ont été supprimés",
+            "undo": "Annuler",
+            "restored": "`{0}` titres ont été remis dans la file d'attente.",
+            "nothingToRestore": "Il n'y a aucune file d'attente vidée à restaurer.",
             "removed": "`{0}` morceaux ont été retirés de la file.",
             "swapped": "`{0}` et `{1}` ont été échangés",
             "moved": "`{0}` a été déplacé vers `{1}`"

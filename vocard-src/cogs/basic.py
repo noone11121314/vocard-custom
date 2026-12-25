@@ -38,7 +38,7 @@ from function import (
 
 from voicelink import MongoDBHandler, LangHandler, Config
 from voicelink import cantus
-from voicelink.views import SearchView, QueueView, LinkView, LyricsView, HelpView
+from voicelink.views import SearchView, QueueView, LinkView, LyricsView, HelpView, UndoClearView
 from voicelink.utils import format_ms, format_to_ms, truncate_string, dispatch_message, send_localized_message
 
 async def nowplay(ctx: commands.Context, player: voicelink.Player):
@@ -697,8 +697,11 @@ class Basic(commands.Cog):
         if not player.is_privileged(ctx.author):
             return await send_localized_message(ctx, "permissions.missingQueue", ephemeral=True)
 
-        await player.clear_queue(queue, ctx.author)
-        await send_localized_message(ctx, "queue.management.cleared", queue.capitalize())
+        group = await player.clear_queue(queue, ctx.author)
+        view = UndoClearView(player, group) if group else None
+        message = await send_localized_message(ctx, "queue.management.cleared", queue.capitalize(), view=view)
+        if view:
+            view.response = message
 
     @commands.hybrid_command(name="remove", aliases=get_aliases("remove"))
     @app_commands.describe(

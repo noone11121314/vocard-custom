@@ -179,6 +179,8 @@ async def fuzz(seed: int, steps: int) -> None:
             await p.shuffle(rng.choice(("queue", "history")), who)
         elif r < 0.68:
             await p.clear_queue(rng.choice(("queue", "history")), who)
+        elif r < 0.71:  # issue #22
+            await p.restore_cleared(who)
         elif r < 0.76:
             await p.set_pause(not p._paused, who)
         elif r < 0.82:
@@ -251,6 +253,7 @@ async def main() -> None:
     await p.clear_queue("history", USER_B)
     await p.clear_queue("queue", USER_A)
     await p.add_track([make_track(8), make_track(9)])
+    await p.restore_cleared(USER_B)  # issue #22: back in front of 8 and 9
     await finish_current(p)
     await snapshot_for(p, "FINAL")
     OUT.close()

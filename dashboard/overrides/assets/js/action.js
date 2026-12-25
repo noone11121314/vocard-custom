@@ -385,6 +385,7 @@ function buildPrefetchPiecesHtml(prefetchState) {
 // passed "AddToQueue" but the item is keyed "addToQueue", so "Add to queue"
 // silently never appeared in the track-page and playlist menus.)
 const HISTORY_MENU = ["addToQueue", "playNext", "backTo", "getRecommendation", "getLyrics", "playlistAddTrack", "copyLink"]
+const CLEARED_MENU = HISTORY_MENU.filter((item) => item !== "backTo")  // Issue #22
 
 function buildQueueTrackHtml(track, prefetchState, { nowPlaying = false } = {}) {
     const { indicatorHtml, progressHtml } = buildPrefetchPiecesHtml(prefetchState)
@@ -885,6 +886,7 @@ $(document).ready(function () {
     setupVolumeControl()
     setupRepeatDot()
     const player = new Player()
+    setInterval(() => player.updateClearedAge(), 30000)
 
     $(document).keydown(function (e) {
         const $target = $(e.target)
@@ -1541,6 +1543,11 @@ $(document).ready(function () {
             return
         }
 
+        if ($target.closest(".undo-clear").length) {  // Issue #22: in the "Cleared" pop-up
+            $target.closest(".undo-clear").remove()
+            return player.send({ op: "restoreQueue" })
+        }
+
         const $queueContainer = $target.closest(".queue-container")
         if ($queueContainer.length) {
             if ($target.closest("#queue-scroll-to-top").length) {
@@ -1566,6 +1573,25 @@ $(document).ready(function () {
                     // Issue #6: keepQueue - for a normal member the bot moves the
                     // song to the top and plays it instead of jumping past the rest.
                     player.skipTo(options.selectedTrackIndex, true)
+                }
+            } else if ($target.closest("#undo-clear-note").length) {
+                return player.send({ op: "restoreQueue" })
+            } else if ($target.closest("#cleared-queue").length) {
+                // Issue #22: Restore puts all of them back; a click on one
+                // song adds just that one, like a song in the history.
+                if ($target.closest("#restore-queue").length) {
+                    return player.send({ op: "restoreQueue" })
+                }
+                if ($target.closest("#cleared-toggle-all").length) {
+                    player.showAllCleared = !player.showAllCleared
+                    return player.updateClearedView()
+                }
+                const $track = $target.closest(".track")
+                if ($track.length) {
+                    if ($target.is("span")) {
+                        return buildContextMenu(e, CLEARED_MENU, { selectedTrackId: $track.data("id") })
+                    }
+                    player.send({ op: "addTracks", tracks: [$track.data("id")], type: "addToQueue" })
                 }
             } else if ($target.closest("#history-queue").length) {
                 let $track = $target.closest(".track")
@@ -1671,6 +1697,8 @@ $(document).ready(function () {
                     const $playNextSection = $("#play-next-section")
                     const $historySection = $("#history-section")
                     const isHistoryQueueInvisible = !$historySection.is(":visible")
+
+                    player.updateClearedNote(isHistoryQueueInvisible)
 
                     // Patch 38: always toggle. It used to do nothing at all until
                     // a song had played (e.g. right after joining a new
@@ -2095,6 +2123,9 @@ $(document).ready(function () {
                 selectedList: "queue",
             }
             menuItems = ["skipTo", "moveTop", "moveEnd", "removeTrack", "getRecommendation", "getLyrics", "playlistAddTrack", "copyLink"]
+        } else if ($target.closest("#cleared-queue .track").length) {
+            options = { selectedTrackId: $target.closest(".track").data("id") }
+            menuItems = CLEARED_MENU
         } else if ($target.closest("#history-queue .track").length) {
             // Case: Right-click on "#history-queue .track"
             const track = $target.closest(".track")
@@ -2581,7 +2612,7 @@ $(document).ready(function () {
         }
 
         // Close queue if clicking outside of queue and its toggle button, and queue is active
-        if (!$target.closest(".queue-container").length && !$target.closest("#toggle-queue-view").length && $(".queue-container").hasClass("active")) {
+        if (document.contains(e.target) && !$target.closest(".queue-container").length && !$target.closest("#toggle-queue-view").length && $(".queue-container").hasClass("active")) {  // contains: a tapped element may have been redrawn already (#22)
             closeAllOverlays()
         }
     })

@@ -238,6 +238,9 @@
         "management": {
             "title": "Nadchodząca kolejka:",
             "cleared": "Wyczyszczono wszystkie utwory w: `{0}`",
+            "undo": "Cofnij",
+            "restored": "Przywrócono `{0}` utworów do kolejki.",
+            "nothingToRestore": "Nie ma wyczyszczonej kolejki do przywrócenia.",
             "removed": "`{0}` utworów zostało usunięte z kolejki.",
             "swapped": "`{0}` oraz `{1}` są zamienione",
             "moved": "Przeniesiono `{0}` do `{1}`"

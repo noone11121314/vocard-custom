@@ -238,6 +238,9 @@
         "management": {
             "title": "Cola de próximas canciones:",
             "cleared": "Se borraron todas las canciones de `{0}`",
+            "undo": "Deshacer",
+            "restored": "Se restauraron `{0}` canciones en la cola.",
+            "nothingToRestore": "No hay ninguna cola borrada que restaurar.",
             "removed": "Se eliminaron `{0}` canciones de la cola.",
             "swapped": "Se intercambiaron `{0}` y `{1}`",
             "moved": "Se movió `{0}` a `{1}`"

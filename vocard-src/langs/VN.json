@@ -238,6 +238,9 @@
         "management": {
             "title": "Hàng Đợi Sắp Tới:",
             "cleared": "Đã xóa tất cả bài hát trong `{0}`",
+            "undo": "Hoàn tác",
+            "restored": "Đã khôi phục `{0}` bài hát vào hàng đợi.",
+            "nothingToRestore": "Không có hàng đợi đã xóa nào để khôi phục.",
             "removed": "`{0}` bài hát đã được xóa khỏi hàng đợi.",
             "swapped": "`{0}` và `{1}` đã được hoán đổi",
             "moved": "Đã di chuyển `{0}` đến `{1}`"

@@ -3264,6 +3264,40 @@ starts.
 
 Tests: 19 unit tests (`test_issue21_autoplay_top_up.py`).
 
+## Patch 67 — Restore a cleared queue (issue #22)
+
+Clearing the queue deleted the upcoming songs for good. Now `clear_queue` keeps
+them in `Player.cleared` (songs with their requesters, and when) until the next
+clear of a queue with songs in it, or until the player is gone (the bot leaves
+or restarts).
+
+`Player.restore_cleared` puts them back at the front of the upcoming songs.
+Songs already added back one by one aren't doubled, and songs over the queue
+limit stay available. It starts playing if nothing is.
+
+**Where:**
+- Dashboard, History panel: a "Cleared queue" group on top with Restore, the
+  first 3 songs and "Show all". A click on a song adds just that one.
+- Dashboard: Undo in the "Cleared queue list." pop-up, and in the queue panel
+  while nothing is queued (on a phone the panel covers the pop-up).
+- Discord: an Undo button on `/clear`'s message (`views/undo_clear.py`), for 14
+  minutes (a slash command's reply can be edited for 15). It only restores the
+  clear it belongs to.
+
+**Who:** restoring everything is DJ-only, like clearing. Adding one song is a
+normal add, open to anyone in the channel.
+
+**Messages:** `clearQueue` and `initPlayer` carry `cleared` (songs and age in
+seconds); the new `restoreQueue` goes both ways. With an older bot the dashboard
+shows nothing new. The texts are in all 12 bot languages.
+
+Also: on phones, tapping something in the queue panel that gets redrawn by the
+tap no longer counts as a tap outside, which closed the panel.
+
+Tests: 11 unit tests (`test_issue22_restore_queue.py`), 44 browser checks
+(`cleared_queue_check.js`), and restores in the random multi-dashboard sync test
+(`fuzz_sync.sh`).
+
 ## Staging environment
 
 A second bot (`vocard-staging`, `docker-compose.staging.yml`) runs
