@@ -3237,6 +3237,33 @@ use this and is unchanged.
 
 Tests: 9 unit tests (`test_issue20_library_recommendations.py`).
 
+## Patch 66 — Autoplay keeps the queue filled (issue #21)
+
+Autoplay used to wait until the queue was empty, then add a whole YouTube mix
+(20-25 songs). Now it adds `AUTOPLAY_BATCH` (10) songs whenever fewer than
+`AUTOPLAY_MIN_WAITING` (20) are waiting; both are constants in `player.py`.
+
+- **When:** `_schedule_autoplay_top_up` runs when a song starts and when
+  autoplay is turned on, in the background so playback never waits for it.
+  Not while the whole queue repeats: added songs would join the loop.
+- **Which songs:** `_add_recommendations` goes through the mixes of the last 5
+  songs in random order until it has 10, without songs already waiting or among
+  the last 50 played. Only when the queue has run out may it repeat played
+  songs, rather than stop.
+- **People first:** `Queue.put` places a person's song before the autoplay songs
+  waiting at the end (`autoplay_tail`); `FairQueue` keeps its turns ahead of
+  them. Autoplay songs are the ones requested by the bot itself, which the saved
+  session keeps, so this holds after a restart. `addTrack` sends the real
+  position, so dashboards show the same order (no JS change).
+- One lock for the top-up and the queue-ran-out case, so they can't both add.
+  The queue is checked again after the lookup: autoplay may have been turned
+  off, or a playlist added, meanwhile.
+
+Clearing the queue with autoplay on gets 10 songs again when the next song
+starts.
+
+Tests: 19 unit tests (`test_issue21_autoplay_top_up.py`).
+
 ## Staging environment
 
 A second bot (`vocard-staging`, `docker-compose.staging.yml`) runs

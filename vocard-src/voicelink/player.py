@@ -26,8 +26,8 @@ from __future__ import annotations
 import time, logging, asyncio, hashlib, datetime
 
 from math import ceil
-from random import shuffle, choice
-from typing import Any, Dict, List, Optional, Union, Tuple, TYPE_CHECKING
+from random import shuffle, sample
+from typing import Any, Callable, Dict, List, Optional, Union, Tuple, TYPE_CHECKING
 
 from discord import (
     Client,
@@ -51,7 +51,7 @@ from .objects import Track, Playlist
 from .filters import Filter, Filters
 from .enums import SearchType, LoopType, RequestMethod
 from .events import VoicelinkEvent, TrackEndEvent, TrackStartEvent, TrackExceptionEvent
-from .exceptions import VoicelinkException, FilterInvalidArgument, TrackInvalidPosition, FilterTagAlreadyInUse, DuplicateTrack
+from .exceptions import VoicelinkException, FilterInvalidArgument, TrackInvalidPosition, FilterTagAlreadyInUse, DuplicateTrack, QueueFull
 from .placeholders import PlayerPlaceholder
 from .queue import Queue, QUEUE_TYPES
 from .mongodb import MongoDBHandler
@@ -286,12 +286,15 @@ class Player(VoiceProtocol):
     async def set_autoplay(self, enabled: bool, *, refresh_controller: bool = True) -> None:
         """Issue #10: the one place every autoplay toggle (controller button,
         /autoplay, dashboard) goes through, so the controller button's on/off
-        state never goes stale. Starts a recommended song if nothing is playing."""
+        state never goes stale. Starts a recommended song if nothing is playing,
+        otherwise tops up a short queue (issue #21)."""
         self.settings['autoplay'] = bool(enabled)
         if refresh_controller:
             await self.refresh_controller_view()
         if not self.is_playing:
             await self.do_next()
+        else:
+            self._schedule_autoplay_top_up()
 
     async def refresh_controller_view(self) -> None:
         """Re-renders only the controller's buttons in place, without moving
@@ -736,6 +739,7 @@ class Player(VoiceProtocol):
 
         if not track:
             if self.autoplay and await self.get_recommendations():
+                self._autoplay_just_filled = True
                 return await self._do_next()
             if self.queue.is_empty:
                 self._schedule_inactive_cleanup_timer()
@@ -779,6 +783,7 @@ class Player(VoiceProtocol):
                     "$push": {"history": {"$each": [track.track_id], "$slice": -25}}
                 }))
 
+            self._schedule_autoplay_top_up()
             self._bot.loop.create_task(self._record_guild_play_history(track))
             if not resumed:  # carrying on after a restart isn't a new play
                 self._bot.loop.create_task(self._record_history_events("played", [track]))
@@ -1274,6 +1279,7 @@ class Player(VoiceProtocol):
         if len(allowed) != len(listed):
             raw_tracks = allowed
         tracks: List[Track] = []
+        put_at: List[int] = []
         # Patch 40: only the current and upcoming songs count as duplicates -
         # with duplicates turned off, a song that already played (history)
         # could never be queued again, e.g. re-added from the History list.
@@ -1289,7 +1295,10 @@ class Player(VoiceProtocol):
                     self._validate_time(track, start_time, end_time)
                     # Patch 34: "play next" with several songs keeps their
                     # order (put_at_front() each one reversed them).
-                    self.queue.put_at_index(len(tracks) + 1, track) if at_front else self.queue.put(track)
+                    if at_front:
+                        self.queue.put_at_index(len(tracks) + 1, track)
+                    else:
+                        put_at.append(self.queue.put(track))
                     tracks.append(track)
                     _duplicate_tracks.append(track.uri)
             else:
@@ -1305,7 +1314,14 @@ class Player(VoiceProtocol):
                 if self.channel.members and len([m for m in self.channel.members if not m.bot]) > 0:
                     self._cancel_inactive_cleanup_timer()
                 if self.is_ipc_connected:
-                    await self.send_ws({"op": "addTrack", "tracks": [track.track_id for track in tracks], "position": (1 if at_front else -1) if is_list else position}, tracks[0].requester)
+                    if is_list:
+                        # Issue #21: several songs can land in front of
+                        # waiting autoplay songs; -1 means at the end.
+                        in_a_row = put_at == list(range(put_at[0], put_at[0] + len(put_at))) if put_at else False
+                        ws_position = 1 if at_front else put_at[0] if in_a_row and put_at[-1] < self.queue.count else -1
+                    else:
+                        ws_position = position
+                    await self.send_ws({"op": "addTrack", "tracks": [track.track_id for track in tracks], "position": ws_position}, tracks[0].requester)
 
                 self._logger.debug(f"Player in {self.guild.name}({self.guild.id}) has been added {len(tracks)} tracks into the queue.")
 
@@ -1648,22 +1664,93 @@ class Player(VoiceProtocol):
             if self.is_paused:
                 await self.set_pause(True)
     
-    async def get_recommendations(self, *, track: Optional[Track] = None) -> bool:
-        """Fetches and adds recommended tracks based on the provided track or recent history."""
-        if not track:
-            try:
-                track = choice(self.queue.history(incTrack=True)[-5:])
-            except IndexError:
-                return False
+    # Issue #21: with autoplay on, add AUTOPLAY_BATCH songs whenever fewer than
+    # AUTOPLAY_MIN_WAITING are waiting.
+    AUTOPLAY_MIN_WAITING = 20
+    AUTOPLAY_BATCH = 10
+    # Songs played this recently aren't recommended again.
+    AUTOPLAY_SKIP_PLAYED = 50
 
-        tracks = await track.get_recommendations(self._node)
-        if tracks:
-            await self.add_track(tracks, duplicate=False)
-            
-            self._logger.debug(f"Player in {self.guild.name}({self.guild.id}) has been requested recommendations.")
-            return True
-        return False
-    
+    def _autoplay_wants_songs(self) -> bool:
+        # A repeating queue never runs out, and added songs would join the loop.
+        return bool(
+            self.autoplay
+            and self.channel
+            and self.queue._repeat.mode != LoopType.QUEUE
+            and self.queue.count < self.AUTOPLAY_MIN_WAITING
+        )
+
+    def _schedule_autoplay_top_up(self) -> None:
+        """Issue #21: tops up a short queue in the background, when a song
+        starts and when autoplay is turned on."""
+        if not self.autoplay:
+            return
+        if getattr(self, "_autoplay_just_filled", False):
+            # The queue had run out and was filled a moment ago.
+            self._autoplay_just_filled = False
+            return
+        if self._autoplay_wants_songs():
+            self._autoplay_task = asyncio.create_task(self._autoplay_top_up())
+
+    async def _autoplay_top_up(self) -> None:
+        try:
+            async with self._autoplay_lock:
+                if self._autoplay_wants_songs():
+                    await self._add_recommendations(still_wanted=self._autoplay_wants_songs)
+        except Exception as e:
+            self._logger.warning(f"Autoplay couldn't add songs in {self.guild.name}({self.guild.id}): {e!r}")
+
+    @property
+    def _autoplay_lock(self) -> asyncio.Lock:
+        if not hasattr(self, "_autoplay_lock_obj"):
+            self._autoplay_lock_obj = asyncio.Lock()
+        return self._autoplay_lock_obj
+
+    async def get_recommendations(self) -> bool:
+        """The queue has run out: adds recommended songs, repeating recently
+        played ones if there is nothing else. True if there is a next song."""
+        async with self._autoplay_lock:
+            if not self.queue.is_empty:
+                return True  # a top-up finished while this waited
+            return await self._add_recommendations(allow_played=True)
+
+    async def _add_recommendations(self, *, allow_played: bool = False, still_wanted: Optional[Callable[[], bool]] = None) -> bool:
+        """Adds up to AUTOPLAY_BATCH songs from the mixes of the last 5 songs,
+        in random order, using as many mixes as it takes."""
+        seeds = self.queue.history(incTrack=True)[-5:]
+        fresh: Dict[str, Track] = {}
+        played_before: Dict[str, Track] = {}
+        for seed in sample(seeds, len(seeds)):
+            try:
+                found = await seed.get_recommendations(self._node)
+            except Exception as e:
+                self._logger.debug(f"No recommendations for {seed.title!r}: {e!r}")
+                continue
+            played = {t.uri for t in self.queue.history(incTrack=True)[-self.AUTOPLAY_SKIP_PLAYED:]}
+            for track in found or []:
+                (played_before if track.uri in played else fresh).setdefault(track.uri, track)
+            if len(fresh) >= self.AUTOPLAY_BATCH:
+                break
+
+        # Checked now, not before: the queue may have changed meanwhile.
+        if still_wanted and not still_wanted():
+            return False
+        waiting = {t.uri for t in self.queue.tracks()}
+        room = min(self.AUTOPLAY_BATCH, self.queue._size - self.queue.count)
+        tracks = [t for uri, t in fresh.items() if uri not in waiting]
+        if not tracks and allow_played:
+            tracks = [t for uri, t in played_before.items() if uri not in waiting]
+        tracks = tracks[:max(0, room)]
+        if not tracks:
+            return False
+
+        try:
+            await self.add_track(tracks)
+        except QueueFull:
+            return not self.queue.is_empty
+        self._logger.debug(f"Autoplay added {len(tracks)} songs in {self.guild.name}({self.guild.id}).")
+        return True
+
     async def update_voice_status(self, remove_status: bool = False) -> None:
         """Updates the voice status of the channel based on the specified template."""
         template = self.settings.get("stage_announce_template", Config().voice_status_template)

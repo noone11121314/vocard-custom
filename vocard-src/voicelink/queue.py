@@ -59,6 +59,11 @@ class LoopTypeCycle:
     def __str__(self) -> str:
         return self.current.name.capitalize()
 
+def is_autoplay(track) -> bool:
+    """Issue #21: autoplay queues its songs in the bot's own name (kept in the
+    saved session too, so this still holds after a restart)."""
+    return getattr(getattr(track, "requester", None), "bot", False) is True
+
 class Queue:
     def __init__(self, size: int, allow_duplicate: bool, get_msg: Callable[[str], str]) -> None:
         self._queue: List[Track] = []
@@ -90,8 +95,20 @@ class Queue:
         if self.count >= self._size:
             raise QueueFull(self.get_msg("queue.errors.queueFull").format(self._size))
 
-        self._queue.append(item)
-        return self.count
+        # Issue #21: songs people add play before the autoplay songs waiting
+        # at the end of the queue.
+        behind = 0 if is_autoplay(item) else self.autoplay_tail()
+        self._queue.insert(len(self._queue) - behind, item)
+        return self.count - behind
+
+    def autoplay_tail(self) -> int:
+        """How many autoplay songs in a row wait at the end of the queue."""
+        n = 0
+        for track in reversed(self._queue[self._position:]):
+            if not is_autoplay(track):
+                break
+            n += 1
+        return n
 
     def put_at_front(self, item: Track) -> int:
         if self.count >= self._size:
@@ -222,7 +239,13 @@ class FairQueue(Queue):
         if len(self._queue) >= self._size:
             raise QueueFull(self.get_msg("queue.errors.queueFull").format(self._size))
 
+        # Issue #21: autoplay songs wait behind everyone's turns.
+        if is_autoplay(item):
+            self._queue.append(item)
+            return self.count
+        behind = self.autoplay_tail()
         tracks = self.tracks(incTrack=True)
+        tracks = tracks[:max(0, len(tracks) - behind)]
         lastIndex = len(tracks)
         for track in reversed(tracks):
             if track.requester == item.requester:
@@ -235,6 +258,8 @@ class FairQueue(Queue):
             lastIndex += 1
             self._set.add(track.requester)
 
+        if behind:
+            lastIndex = max(1, lastIndex)
         self.put_at_index(lastIndex, item)
         return lastIndex
     

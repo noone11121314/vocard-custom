@@ -17,6 +17,7 @@ grouped by topic instead.
 
 | Release | Date | Patches | Highlights |
 |---|---|---|---|
+| [v0.14.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.14.0) | 2026-12-25 | 66 (#21) | Autoplay keeps the queue filled, 10 songs at a time; songs people add play first |
 | [v0.13.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.13.0) | 2026-12-25 | 64-65 (#19, #20) | Recommendations start with your own Cantus songs by the same artist; a dot shows when repeat is on |
 | [v0.12.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.12.0) | 2026-12-25 | 62-63 (#16, #18) | DJ users: make specific people DJ without the DJ role; better Cantus library matches |
 | [v0.11.1](https://github.com/noone11121314/vocard-custom/releases/tag/v0.11.1) | 2026-12-25 | 61 (#17) | Fix: adding songs quickly no longer plays the wrong audio or skips songs |
@@ -76,6 +77,9 @@ grouped by topic instead.
   measured and boosts capped so they can't clip. (10, 26)
 
 ## Playback
+- Autoplay adds 10 songs whenever fewer than 20 are waiting, instead of a
+  whole mix once the queue is empty. Songs people add play before autoplay's,
+  and recently played songs aren't picked again. (66, issue #21)
 - Library searches use Cantus's own match quality and order, and count album
   words too. (62, issue #16)
 - Adding several songs quickly while one is still starting no longer plays

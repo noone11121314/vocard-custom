@@ -28,6 +28,7 @@ def make_player(autoplay=False, playing=True, controller=True, privileged=True) 
     player._updating = False
     player.controller = MagicMock(edit=AsyncMock()) if controller else None
     player.do_next = AsyncMock()
+    player._schedule_autoplay_top_up = MagicMock()  # tested in test_issue21
     player._ph = MagicMock(replace=lambda text, variables: text)
     player.is_privileged = lambda member, check_user_join=True: privileged
     player.can_toggle_autoplay = lambda member: privileged  # issue #14 rule, tested in test_issue14
