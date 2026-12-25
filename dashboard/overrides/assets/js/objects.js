@@ -1457,10 +1457,24 @@ const methods = {
 
     getSettings: function (player, data) {
         player.currentSettings = data;
+        player.modifySettings = {};
+        // Issue #18: the extra DJ list. Only a bot that sends the member
+        // list has it; someone who may change only this list (the bot's
+        // owner, not an admin there) sees only this field.
+        const djUsersField = data.options?.members ? {
+            dj_users: {
+                title: localeTexts.settings.djUsers?.title || "DJ users",
+                description: localeTexts.settings.djUsers?.description || "People who get every DJ control on this server, alongside the DJ role.",
+                default: data.settings?.dj_users || [],
+                options: data.options.members,
+                inputType: "members",
+                optionClasses: [],
+            },
+        } : {};
         $(`#server-page-${data.guild.id}`).replaceWith(
             buildSettingPageHtml(data.guild.id, {
                 guild: data.guild,
-                fields: {
+                fields: data.djUsersOnly ? djUsersField : {
                     prefix: {
                         title: localeTexts.settings.prefix.title,
                         description: localeTexts.settings.prefix.description,
@@ -1494,6 +1508,7 @@ const methods = {
                         inputType: "dropdown",
                         optionClasses: [],
                     },
+                    ...djUsersField,
                     "24/7": {
                         title: localeTexts.settings._247.title,
                         description: localeTexts.settings._247.description,

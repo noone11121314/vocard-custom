@@ -33,7 +33,7 @@ from function import (
     cooldown_check
 )
 
-from voicelink import MongoDBHandler, LangHandler
+from voicelink import MongoDBHandler, LangHandler, dj_users
 from voicelink.views import DebugView, HelpView, EmbedBuilderView
 from voicelink.placeholders import PlayerPlaceholder
 from voicelink.utils import format_ms, format_bytes, dispatch_message, send_localized_message
@@ -109,6 +109,32 @@ class Settings(commands.Cog, name="settings"):
         "Set a DJ role or remove DJ role."
         await MongoDBHandler.update_settings(ctx.guild.id, {"$set": {'dj': role.id}} if role else {"$unset": {'dj': None}})
         await send_localized_message(ctx, 'settings.actions.djSet', f"<@&{role.id}>" if role else "None")
+
+    @settings.command(name="djuser", aliases=get_aliases("djuser"))
+    @app_commands.describe(member="Add this person to the DJ users, or remove them if already there. Leave empty to see the list.")
+    @commands.dynamic_cooldown(cooldown_check, commands.BucketType.guild)
+    async def djuser(self, ctx: commands.Context, member: discord.Member = None):
+        "Add or remove someone as an extra DJ, alongside the DJ role."
+        # Issue #18. Server admins and the bot's owner may change the list.
+        if not await dj_users.can_manage(self.bot, ctx.author):
+            return await ctx.send("Only server admins, music admins and the bot's owner can change the DJ users.", ephemeral=True)
+        settings = await MongoDBHandler.get_settings(ctx.guild.id)
+        ids = dj_users.dj_user_ids(settings)
+        if member is None:
+            names = ", ".join(f"<@{uid}>" for uid in ids) or "nobody yet"
+            return await ctx.send(f"DJ users: {names}", ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        if member.bot:
+            return await ctx.send("Bots can't be DJ users.", ephemeral=True)
+        if member.id in ids:
+            ids.remove(member.id)
+            text = f"{member.mention} is no longer a DJ user."
+        else:
+            if len(ids) >= dj_users.MAX_USERS:
+                return await ctx.send(f"The list is full ({dj_users.MAX_USERS} people).", ephemeral=True)
+            ids.append(member.id)
+            text = f"{member.mention} is now a DJ user: they have every DJ control, alongside the DJ role."
+        await dj_users.save(ctx.guild.id, ids)
+        await ctx.send(text, allowed_mentions=discord.AllowedMentions.none())
 
     @settings.command(name="queue", aliases=get_aliases("queue"))
     @app_commands.choices(mode=[

@@ -141,7 +141,7 @@ class Basic(commands.Cog):
             if not cantus.is_plain_search(query):
                 return None
             songs, server = await cantus.library_matches(author.id, query, limit=5)
-            best = next((s for s in songs if cantus.matches_all_words(query, s)), None)
+            best = next((s for s in songs if cantus.is_good_match(query, s)), None)
             return cantus.build_track(best, author.id, author, server) if best else None
         except cantus.CantusError:
             return None

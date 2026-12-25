@@ -3166,6 +3166,48 @@ the old code.
 
 ---
 
+## Patch 62 — Use Cantus's match field (issue #16)
+
+Cantus 0.12.44 ranks search results, ignores accents on both sides, matches
+words in any order across title, artists and album, and marks each song
+`match`: `exact`, `all_words` or `partial`. `cantus.is_good_match` plays from
+the library on the first two and keeps Cantus's order; without the field (an
+older Cantus) it falls back to `matches_all_words` (title and artists).
+
+Tests: unit `test_issue16_cantus_match.py` (8).
+
+---
+
+## Patch 63 — DJ users and music admins (issue #18)
+
+User: give a specific person every DJ control, on top of the old rules, and
+be able to set it in a file.
+
+**Per server:** `dj_users` (a list of ids in the guild's settings), checked in
+`Player.is_privileged` after the voice channel check and before the DJ role /
+starter rules, which are unchanged. Edited in the dashboard's server settings
+or with `/settings djuser [member]` (adds, or removes if already there).
+
+**In `settings.json`:** `"music_admins": {"any name": <id>, ...}` (a plain list
+works too; needs a bot restart). DJ on every server, and may edit the lists.
+Deliberately separate from `bot_access_user`, which also unlocks `/debug` -
+that runs arbitrary code in the bot.
+
+**Who may edit a list** (`dj_users.can_manage`): Manage Server, music admins,
+`bot_access_user`, and the Discord application's owner. Without Manage Server
+they see and change only this list: `getSettings` sends nothing else
+(`djUsersOnly`) and `updateSettings` ignores the rest. For them to find the
+server, the dashboard's `getMutualGuilds` now also sends `allGuilds`, and the
+bot picks the ones they may manage.
+
+The bot starts without member lists (`chunk_guilds_at_startup=False`), so the
+picker loads them first (`load_members`), and saving never drops a listed
+person the bot can't see at the moment (`clean_ids(keep=...)`).
+
+Tests: unit `test_issue18_dj_users.py` (23), browser `dj_users_check.js` (12).
+
+---
+
 ## Staging environment
 
 A second bot (`vocard-staging`, `docker-compose.staging.yml`) runs

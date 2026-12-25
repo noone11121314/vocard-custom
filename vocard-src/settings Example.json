@@ -38,6 +38,7 @@
         "max_history": 30
     },
     "bot_access_user": [],
+    "music_admins": {},
     "embed_color":"0xb3b3b3",
     "default_max_queue": 1000,
     "default_search_platform": "youtube",

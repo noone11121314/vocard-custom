@@ -8,6 +8,7 @@ from discord import User, Member, Guild, NotFound, HTTPException
 from discord.ext import commands
 from voicelink import Player, Track, Playlist, NodePool, LoopType, Filters, Config, MongoDBHandler, LangHandler, LYRICS_PLATFORMS
 from voicelink.utils import TempCtx
+from voicelink import dj_users
 
 logger = logging.getLogger("vocard")
 
@@ -739,6 +740,20 @@ async def getMutualGuilds(bot: commands.Bot, data: Dict) -> Dict:
         else:
             payload["inviteGuilds"][guild_id] = {**guild_info}
 
+    # Issue #18: servers the person isn't an admin of, but may still manage
+    # the DJ users list on (the bot owner). The dashboard sends every
+    # server the person is in as "allGuilds"; "guilds" keeps only those
+    # with admin-level permissions, as before.
+    for guild_id, guild_info in (data.get("allGuilds") or {}).items():
+        if guild_id in payload["mutualGuilds"]:
+            continue
+        try:
+            guild = bot.get_guild(int(guild_id))
+        except (TypeError, ValueError):
+            continue
+        if guild and await dj_users.can_manage(bot, await dj_users.find_member(guild, user_id)):
+            payload["mutualGuilds"][guild_id] = {**guild_info, "memberCount": guild.member_count}
+
     return payload
 
 async def getSettings(bot: commands.Bot, data: Dict) -> Dict:
@@ -749,26 +764,36 @@ async def getSettings(bot: commands.Bot, data: Dict) -> Dict:
     if not guild:
         return error_msg("Vocard don't have access to requested guild.", user_id=user_id, level="error")
 
-    member = guild.get_member(user_id)
+    member = await dj_users.find_member(guild, user_id)
     if not member:
         return error_msg("You are not in the requested guild.", user_id=user_id, level="error")
     
-    if not member.guild_permissions.manage_guild:
+    # Issue #18: someone who may manage only the DJ users list (the bot
+    # owner, not an admin here) sees and changes only that.
+    dj_users_only = not member.guild_permissions.manage_guild
+    if dj_users_only and not await dj_users.can_manage(bot, member):
         return error_msg("You don't have permission to access the settings.", user_id=user_id, level='error')
     
+    await dj_users.load_members(guild)  # for the picker below
     settings = await MongoDBHandler.get_settings(guild_id)
-    if "dj" in settings:
+    dj_user_ids = [str(uid) for uid in dj_users.dj_user_ids(settings)]
+    if dj_users_only:
+        settings = {}
+    elif "dj" in settings:
         role = guild.get_role(settings["dj"])
         if role:
             settings["dj"] = role.name
+    settings[dj_users.SETTING] = dj_user_ids
 
     return {
         "op": "getSettings",
         "settings": settings,
+        "djUsersOnly": dj_users_only,
         "options": {
             "languages": list(LangHandler.get_all_languages()),
             "queueModes": ["Queue", "FairQueue"],
-            "roles": [role.name for role in guild.roles]
+            "roles": [] if dj_users_only else [role.name for role in guild.roles],
+            "members": dj_users.members_for_picker(guild),
         },
         "guild": {
             "avatar": guild.icon.url if guild.icon else None,
@@ -1184,7 +1209,7 @@ async def _require_cache_manager_permission(bot: commands.Bot, data: Dict) -> Un
         else:
             settings = await MongoDBHandler.get_settings(guild.id)
             dj_role_id = settings.get("dj")
-            privileged = bool(dj_role_id and dj_role_id in [role.id for role in member.roles])
+            privileged = dj_users.is_dj_user(settings, member.id) or bool(dj_role_id and dj_role_id in [role.id for role in member.roles])
 
         if privileged:
             return user_id
@@ -1273,14 +1298,26 @@ async def updateSettings(bot: commands.Bot, data: Dict) -> None:
     if not guild:
         return error_msg("Vocard don't have access to required guild.", user_id=user_id, level="error")
 
-    member = guild.get_member(user_id)
+    member = await dj_users.find_member(guild, user_id)
     if not member:
         return error_msg("You are not in the required guild.", user_id=user_id, level="error")
     
-    if not member.guild_permissions.manage_guild:
+    dj_users_only = not member.guild_permissions.manage_guild
+    if dj_users_only and not await dj_users.can_manage(bot, member):
         return error_msg("You don't have permission to change the settings.", user_id=user_id, level='error')
     
     data = data.get("settings", {})
+    if not isinstance(data, dict):
+        return
+    # Issue #18: the DJ users list is checked and saved on its own.
+    new_dj_users = data.pop(dj_users.SETTING, None)
+    if isinstance(new_dj_users, list):
+        await dj_users.load_members(guild)
+        current = dj_users.dj_user_ids(await MongoDBHandler.get_settings(guild.id))
+        await dj_users.save(guild.id, dj_users.clean_ids(guild, new_dj_users, keep=current))
+    if dj_users_only:
+        return
+
     if "dj" in data:
         for role in guild.roles:
             if role.name.lower() == data["dj"]:
@@ -1291,7 +1328,8 @@ async def updateSettings(bot: commands.Bot, data: Dict) -> None:
         if key not in SCOPES or not isinstance(value, SCOPES[key]):
             del data[key]
 
-    await MongoDBHandler.update_settings(guild.id, {"$set": data})
+    if data:  # only the DJ users list changed: nothing else to save
+        await MongoDBHandler.update_settings(guild.id, {"$set": data})
 
 METHODS: Dict[str, Union[SystemMethod, PlayerMethod]] = {
     "initBot": SystemMethod(initBot, credit=0),

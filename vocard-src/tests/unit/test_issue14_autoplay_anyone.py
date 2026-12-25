@@ -26,7 +26,8 @@ def make_player(in_channel=True, settings=None):
 
 @pytest.fixture(autouse=True)
 def config():
-    with patch("voicelink.player.Config", return_value=MagicMock(bot_access_user=[42])):
+    cfg = MagicMock(bot_access_user=[42], music_admins=[])
+    with patch("voicelink.player.Config", return_value=cfg), patch("voicelink.dj_users.Config", return_value=cfg):
         yield
 
 

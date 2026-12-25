@@ -17,6 +17,7 @@ grouped by topic instead.
 
 | Release | Date | Patches | Highlights |
 |---|---|---|---|
+| [v0.12.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.12.0) | 2026-12-25 | 62-63 (#16, #18) | DJ users: make specific people DJ without the DJ role; better Cantus library matches |
 | [v0.11.1](https://github.com/noone11121314/vocard-custom/releases/tag/v0.11.1) | 2026-12-25 | 61 (#17) | Fix: adding songs quickly no longer plays the wrong audio or skips songs |
 | [v0.11.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.11.0) | 2026-12-19 | 60 (#15) | Song searches also look in your own Cantus library |
 | [v0.10.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.10.0) | 2026-12-16 | 58-59 (#10, #14) | Autoplay on/off button on the Discord controller; anyone in the voice channel can toggle autoplay |
@@ -39,6 +40,10 @@ grouped by topic instead.
 | [v0.1.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.1.0) | 2026-10-18 | 1–32 | The customized Vocard deployment |
 
 ## Permissions and settings
+- DJ users: specific people get every DJ control without the DJ role, next to
+  the existing rules. Set per server in the dashboard or with
+  `/settings djuser`; `music_admins` in `settings.json` makes someone DJ
+  everywhere and lets them edit the lists. (63, issue #18)
 - Normal members remove their own songs from the queue at once, and vote to
   remove a song someone else added (the same vote count as a skip). They can
   also seek, forward, rewind and replay while their own song plays. Clear
@@ -70,6 +75,8 @@ grouped by topic instead.
   measured and boosts capped so they can't clip. (10, 26)
 
 ## Playback
+- Library searches use Cantus's own match quality and order, and count album
+  words too. (62, issue #16)
 - Adding several songs quickly while one is still starting no longer plays
   one song's audio under another's name or skips the songs in between: only
   one song starts at a time. (61, issue #17)

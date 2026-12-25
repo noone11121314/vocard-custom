@@ -71,15 +71,17 @@ class User:
         elif method == "getMutualGuilds":
             try:
                 resp: list[dict] = await requests_api(f'{DISCORD_API_BASE_URL}/users/@me/guilds', headers={'Authorization': f'Bearer {self.access_token}'})
-                guilds = {
-                    guild["id"]: {
+                def card(guild):
+                    return {
                         "avatar": f"https://cdn.discordapp.com/icons/{guild['id']}/{guild['icon']}.webp" if guild.get('icon') else None,
                         "banner": f"https://cdn.discordapp.com/banners/{guild['id']}/{guild['banner']}.webp?size=480&quality=lossless" if guild.get('banner') else None,
                         "name": guild['name']
                     }
-                    for guild in resp if guild['permissions'] >= 1275593889
-                }
+                guilds = {guild["id"]: card(guild) for guild in resp if guild['permissions'] >= 1275593889}
                 payload["guilds"] = guilds
+                # Issue #18: every server, so the bot can also list those
+                # where this person may manage only the DJ users list.
+                payload["allGuilds"] = {guild["id"]: card(guild) for guild in resp}
 
             except:
                 return await self.send({"op": "errorMsg", "level": "error", "msg": "Failed to retrieve guild information. Please try again later!"})

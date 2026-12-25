@@ -56,6 +56,7 @@ from .placeholders import PlayerPlaceholder
 from .queue import Queue, QUEUE_TYPES
 from .mongodb import MongoDBHandler
 from . import cantus
+from . import dj_users
 from .language import LangHandler
 from .views import InteractiveController
 from .utils import format_ms, dispatch_message
@@ -403,6 +404,10 @@ class Player(VoiceProtocol):
         if check_user_join and not self.is_user_join(user):
             raise VoicelinkException(self.get_msg('voice.connection.notInChannel').format(user.mention, self.channel.mention))
             
+        # Issue #18: the server's extra DJ list, on top of the rules below.
+        if dj_users.is_dj_user(self.settings, user.id):
+            return True
+
         if 'dj' in self.settings and self.settings['dj']:
             return manage_perm or (self.settings['dj'] in [role.id for role in user.roles])
         return self.dj.id == user.id or manage_perm

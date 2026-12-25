@@ -401,11 +401,24 @@ def matches_all_words(query: str, song: Dict[str, Any]) -> bool:
     return all(w in have for w in wanted)
 
 
+GOOD_MATCHES = ("exact", "all_words")
+
+
+def is_good_match(query: str, song: Dict[str, Any]) -> bool:
+    """Close enough to play straight from the library. Cantus 0.12.44+ says
+    so itself ("match": exact / all_words / partial, also counting the
+    album); an older Cantus has no "match", so check the words here."""
+    if "match" in song:
+        return song.get("match") in GOOD_MATCHES
+    return matches_all_words(query, song)
+
+
 async def library_matches(discord_id: int, query: str, limit: int = 5) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     """(songs, server) from this person's library for `query`, best first:
-    songs matching every word typed come before the rest, otherwise in
-    Cantus's order. ([], None) if the option is off, Cantus isn't connected
-    or doesn't answer within LIBRARY_SEARCH_TIMEOUT."""
+    good matches (is_good_match) come before the rest, otherwise in
+    Cantus's order, which is by relevance since Cantus 0.12.44.
+    ([], None) if the option is off, Cantus isn't connected or doesn't
+    answer within LIBRARY_SEARCH_TIMEOUT."""
     if not query.strip() or not await search_too(discord_id):
         return [], None
     try:
@@ -416,7 +429,7 @@ async def library_matches(discord_id: int, query: str, limit: int = 5) -> Tuple[
         logger.info(f"Cantus library search skipped for {discord_id}: {e!r}")
         return [], None
     songs = [s for s in data.get("songs", []) if isinstance(s, dict) and s.get("id")]
-    songs.sort(key=lambda s: not matches_all_words(query, s))  # stable: keeps Cantus's order otherwise
+    songs.sort(key=lambda s: not is_good_match(query, s))  # stable: keeps Cantus's order otherwise
     return songs[:limit], acct["server"]
 
 

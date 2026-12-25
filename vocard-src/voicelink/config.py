@@ -37,6 +37,12 @@ from .enums import SearchType
 
 load_dotenv()
 
+def _id_list(value) -> List[int]:
+    """Discord ids from a list or a {"name": id} object; bad entries are skipped."""
+    values = value.values() if isinstance(value, dict) else value if isinstance(value, (list, tuple)) else []
+    return [int(v) for v in values if str(v).strip().isdigit()]
+
+
 class Config:
     _instance: Optional['Config'] = None
     WORKING_DIR: Path = Path(__file__).resolve().parent.parent
@@ -90,6 +96,9 @@ class Config:
         self.logging: Dict[Union[str, Dict[str, Union[str, bool]]]] = settings.get("logging", {})
         self.embed_color: str = int(settings.get("embed_color", "0xb3b3b3"), 16)
         self.bot_access_user: List[int] = settings.get("bot_access_user", [])
+        # Issue #18: DJ on every server and may edit the DJ users lists, but
+        # (unlike bot_access_user) no /debug. {"any name": id} or [id, ...].
+        self.music_admins: List[int] = _id_list(settings.get("music_admins"))
         self.sources_settings: Dict[Dict[str, str]] = settings.get("sources_settings", {})
         self.cooldowns_settings: Dict[str, List[int]] = settings.get("cooldowns", {})
         self.aliases_settings: Dict[str, List[str]] = settings.get("aliases", {})

@@ -464,11 +464,43 @@ function buildLyricHtml(pageId, data) {
     `
 }
 
+// Issue #18: the DJ users picker (names come from Discord: always escaped).
+function escapeSettingText(text) {
+    return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c])
+}
+
+function djUsersWidgetHtml(selected, members) {
+    const byId = Object.fromEntries((members || []).map((m) => [String(m.id), m]))
+    const chosen = (selected || []).map(String)
+    const chips = chosen
+        .map((id) => {
+            const name = byId[id]?.name || id
+            return `<span class="dj-user-chip" data-user-id="${escapeSettingText(id)}" style="display:inline-flex;align-items:center;gap:4px;padding:4px 6px 4px 10px;margin:0 6px 6px 0;border-radius:999px;background:rgba(255,255,255,0.1)">${escapeSettingText(name)}<span class="material-symbols-outlined dj-user-remove" title="Remove" style="cursor:pointer;font-size:16px">close</span></span>`
+        })
+        .join("")
+    const options = (members || [])
+        .filter((m) => !chosen.includes(String(m.id)))
+        .map((m) => `<option value="${escapeSettingText(m.id)}">${escapeSettingText(m.name)}${m.username && m.username !== m.name ? ` (@${escapeSettingText(m.username)})` : ""}</option>`)
+        .join("")
+    return `<div class="dj-users-chips">${chips || `<span class="desc" style="opacity:.6">Nobody yet</span>`}</div>
+        <select class="text-input dj-user-add" style="max-width:260px"><option value="">Add a person...</option>${options}</select>`
+}
+
+function djUsersChanged(player, $widget, ids) {
+    player.modifySettings.dj_users = ids
+    $widget.html(djUsersWidgetHtml(ids, player.currentSettings?.options?.members))
+    $(".changes-bar").addClass("show")
+}
+
 function buildSettingPageHtml(guildId, data) {
     const generateField = (key, fieldData) => {
         let sectionHtml = ""
 
         switch (fieldData.inputType) {
+            case "members":
+                sectionHtml = `<div class="dj-users" data-setting="${escapeSettingText(key)}" style="display:flex;flex-direction:column;align-items:flex-end;max-width:60%">${djUsersWidgetHtml(fieldData.default, fieldData.options)}</div>`
+                break
+
             case "text":
                 sectionHtml = `<input data-id="${key}" class="text-input" type="text" placeholder="${fieldData?.placeholder}" value="${fieldData.default || ""}" maxlength="${
                     fieldData.maxLength
@@ -968,6 +1000,20 @@ $(document).ready(function () {
             $(this).closest(".section").removeClass("error")
             $(this).closest(".section").find(".error-msg").text("")
         }
+    })
+
+    // Issue #18: adding / removing a DJ user (saved with the changes bar).
+    const currentDjUsers = () => [...(player.modifySettings.dj_users || player.currentSettings?.settings?.dj_users || [])].map(String)
+    $(document).on("change", ".dj-users .dj-user-add", function () {
+        const id = $(this).val()
+        if (!id) return
+        const ids = currentDjUsers()
+        if (!ids.includes(id)) ids.push(id)
+        djUsersChanged(player, $(this).closest(".dj-users"), ids)
+    })
+    $(document).on("click", ".dj-users .dj-user-remove", function () {
+        const id = String($(this).closest(".dj-user-chip").attr("data-user-id"))
+        djUsersChanged(player, $(this).closest(".dj-users"), currentDjUsers().filter((x) => x !== id))
     })
 
     $(document).on("input propertychange change", ".settings-row [data-id]", function () {
@@ -1584,10 +1630,14 @@ $(document).ready(function () {
                         settings: player.modifySettings,
                         guildId: player.currentSettings.guild.id,
                     })
+                    if (player.modifySettings.dj_users && player.currentSettings.settings) {
+                        player.currentSettings.settings.dj_users = player.modifySettings.dj_users
+                    }
                     player.currentSettings = {
                         ...player.currentSettings,
                         ...player.modifySettings,
                     }
+                    player.modifySettings = {}
                 }, 600)
             }
             return

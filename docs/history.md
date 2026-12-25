@@ -148,3 +148,8 @@ there matches every word (60, issue #15) - **v0.11.0**.
 song was still downloading could play one song while showing another, and
 skip the ones in between: each click started its own song. Now only one
 starts at a time (61, issue #17) - **v0.11.1**.
+
+Later that day, specific people could be made DJ without the DJ role, per
+server in the dashboard or for every server in `settings.json` (63, issue
+#18), and library searches started using Cantus's own match quality (62,
+issue #16) - **v0.12.0**.
