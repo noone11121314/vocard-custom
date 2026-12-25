@@ -17,6 +17,7 @@ grouped by topic instead.
 
 | Release | Date | Patches | Highlights |
 |---|---|---|---|
+| [v0.13.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.13.0) | 2026-12-25 | 64-65 (#19, #20) | Recommendations start with your own Cantus songs by the same artist; a dot shows when repeat is on |
 | [v0.12.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.12.0) | 2026-12-25 | 62-63 (#16, #18) | DJ users: make specific people DJ without the DJ role; better Cantus library matches |
 | [v0.11.1](https://github.com/noone11121314/vocard-custom/releases/tag/v0.11.1) | 2026-12-25 | 61 (#17) | Fix: adding songs quickly no longer plays the wrong audio or skips songs |
 | [v0.11.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.11.0) | 2026-12-19 | 60 (#15) | Song searches also look in your own Cantus library |
@@ -124,6 +125,10 @@ grouped by topic instead.
   at the same position, and keeps the paused state. (18, 20, 23, 25)
 
 ## Dashboard
+- A song's page lists your own Cantus songs by the same artist first, then
+  YouTube's recommendations. (65, issue #20)
+- A small dot under the repeat icon shows that repeat is on, for one song or
+  the whole queue. (64, issue #19)
 - Dragging a queue song to the top or bottom of the list scrolls it, faster
   the closer you get to the edge and at full speed past it, up to the edge of
   the screen; mouse and touch. (56, issue #12)

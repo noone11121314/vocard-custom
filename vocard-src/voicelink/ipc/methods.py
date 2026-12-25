@@ -218,13 +218,34 @@ async def getRecommendation(bot: commands.Bot, data: Dict) -> None:
     
     track_data = Track.decode(track_id := data.get("trackId"))
     track = Track(track_id=track_id, info=track_data, requester=bot.user)
-    tracks: List[Track] = await track.get_recommendations(node)
+
+    # Issue #20: a song's page opens with the person's own Cantus songs by
+    # the same artist, then YouTube's recommendations.
+    library_task = None
+    if data.get("libraryFirst") and data.get("userId"):
+        from voicelink import cantus
+        library_task = asyncio.create_task(cantus.same_artist_songs(int(data["userId"]), track))
+    try:
+        tracks: List[Track] = await track.get_recommendations(node)
+    except Exception:
+        if not library_task:
+            raise
+        tracks = []
+
+    library, have = [], set()
+    if library_task:
+        try:
+            songs, server = await library_task
+            library = [cantus.build_track(song, int(data["userId"]), None, server).track_id for song in songs]
+            have = {cantus.youtube_id(song) for song in songs} - {None}
+        except Exception as e:
+            logger.warning(f"Cantus songs for a recommendation page failed: {e!r}")
 
     return {
         "op": "getRecommendation",
         "userId": str(data.get("userId")),
         "callback": data.get("callback"),
-        "tracks": [track.track_id for track in tracks] if tracks else []
+        "tracks": library + [t.track_id for t in tracks or [] if t.identifier not in have]
     }
 
 async def skipTo(player: Player, member: Member, data: Dict) -> None:

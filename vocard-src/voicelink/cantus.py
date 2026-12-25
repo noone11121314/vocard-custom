@@ -433,6 +433,63 @@ async def library_matches(discord_id: int, query: str, limit: int = 5) -> Tuple[
     return songs[:limit], acct["server"]
 
 
+_CHANNEL_SUFFIX_RE = re.compile(r"(\s*-\s*topic|\s*vevo|\s+official(\s+(channel|music|youtube))?)\s*$", re.I)
+_ARTIST_SPLIT_RE = re.compile(r"\s*[,;&/]\s*|\s+(?:x|feat\.?|ft\.?)\s+", re.I)
+
+
+async def same_artist_songs(discord_id: int, track: Track, limit: int = 10) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    """Issue #20: (songs, server) from this person's library by the artist of
+    `track`, without that song itself. Cantus has no "similar songs", so this
+    searches for the uploader's name and for the part of the title before
+    " - " or "|" (often the artist when someone else uploaded it), then keeps
+    songs with an artist whose whole name is in the track's title or author."""
+    author = _CHANNEL_SUFFIX_RE.sub("", str(track.author or "")).strip()
+    names = [n for n in _ARTIST_SPLIT_RE.split(author) if n] if track.source == SOURCE else [author]
+    lead = re.split(r"\s+-\s+|\s*\|\s*", str(track.title or ""), maxsplit=1)
+    if track.source != SOURCE and len(lead) > 1:
+        names.append(lead[0])
+    queries = list({" ".join(_words(n)): n for n in names if _words(n)}.values())[:3]
+    if not queries:
+        return [], None
+
+    own_words = set(_words(track.title))
+    seed_words = own_words | set(_words(author))
+    author_words = _words(author)
+    own_id = parse_identifier(track.identifier) if track.source == SOURCE else None
+
+    def by_artist(song: Dict[str, Any]) -> bool:
+        for name in _ARTIST_SPLIT_RE.split(str(song.get("artists") or "")):
+            words = _words(name)
+            # Very short names ("V") would match by accident ("M/V").
+            if words and set(words) <= seed_words and (len("".join(words)) >= 3 or words == author_words):
+                return True
+        return False
+
+    def is_this_song(song: Dict[str, Any]) -> bool:
+        if own_id:
+            return own_id[1] == str(song["id"])
+        title = set(_words(song.get("title")))
+        return bool(title) and title <= own_words
+
+    out, seen, server = [], set(), None
+    for songs, found_on in await asyncio.gather(*(library_matches(discord_id, q, limit=25) for q in queries)):
+        server = found_on or server
+        for song in songs:
+            # By name, not id: a library can hold two copies of a song.
+            name = tuple(_words(f"{song.get('title')} {song.get('artists')}"))
+            if name in seen or is_this_song(song) or not by_artist(song):
+                continue
+            seen.add(name)
+            out.append(song)
+    return out[:limit], server
+
+
+def youtube_id(song: Dict[str, Any]) -> Optional[str]:
+    """The video a library song was matched to, if Cantus knows it."""
+    found = re.search(r"(?:v=|youtu\.be/|/shorts/)([\w-]{11})", str(song.get("youtube_url") or ""))
+    return found.group(1) if found else None
+
+
 def is_plain_search(query: str) -> bool:
     """A typed search (not a link and not a "ytsearch:"-style prefixed one)."""
     q = (query or "").strip()

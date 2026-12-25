@@ -153,3 +153,7 @@ Later that day, specific people could be made DJ without the DJ role, per
 server in the dashboard or for every server in `settings.json` (63, issue
 #18), and library searches started using Cantus's own match quality (62,
 issue #16) - **v0.12.0**.
+
+The same day, a song's recommendations started with your own Cantus songs by
+that artist (65, issue #20), and the repeat icon got a dot while repeat is on
+(64, issue #19) - **v0.13.0**.

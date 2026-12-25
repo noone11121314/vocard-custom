@@ -823,6 +823,19 @@ function buildCacheManagerModalHtml(data) {
     `
 }
 
+// Issue #19: a dot under the repeat icon while repeat is on (one song or the
+// whole queue), like other music players. updateInfo() sets .active.
+function setupRepeatDot() {
+    if (document.getElementById("repeat-dot-style")) return
+    $("head").append(`<style id="repeat-dot-style">
+        #repeat-btn { position: relative; }
+        #repeat-btn.active::after {
+            content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%);
+            width: 4px; height: 4px; border-radius: 50%; background: currentColor; pointer-events: none;
+        }
+    </style>`)
+}
+
 // Patch 31: volume control design - pill showing "NN%", grouped with the
 // slider, highlighted while dragging, and a speaker icon that follows the
 // level. Built from JS/CSS only (no template change), so it can be applied
@@ -870,6 +883,7 @@ function updateVolumeIndicator(volume, adjusting) {
 
 $(document).ready(function () {
     setupVolumeControl()
+    setupRepeatDot()
     const player = new Player()
 
     $(document).keydown(function (e) {
@@ -2457,6 +2471,7 @@ $(document).ready(function () {
             op: "getRecommendation",
             trackId: trackId,
             callback: trackPageId,
+            libraryFirst: true, // Issue #20: own Cantus songs by this artist on top
         })
         changePage(trackPageId, true)
     }

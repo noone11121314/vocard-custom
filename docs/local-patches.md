@@ -3208,6 +3208,35 @@ Tests: unit `test_issue18_dj_users.py` (23), browser `dj_users_check.js` (12).
 
 ---
 
+## Patch 64 — Dot under the repeat icon (issue #19)
+
+The repeat button only changed colour when on. `setupRepeatDot` (action.js)
+adds a small dot under it with CSS on `#repeat-btn.active`, the class
+`updateInfo()` already sets for one song or the whole queue. JS only, no
+restart.
+
+Tests: 5 browser checks (`repeat_dot_check.js`): off, one song, queue, off
+again, no page errors.
+
+## Patch 65 — Your Cantus songs first in recommendations (issue #20)
+
+A song's page ("Recommendations for this song") now opens with up to 10 songs
+by the same artist from the viewer's own Cantus library, then YouTube's
+recommendations as before.
+
+Cantus has no "similar songs" endpoint, so `cantus.same_artist_songs` searches
+the library for the uploader's name (without "- Topic", "VEVO", "Official") and
+for the title part before " - " or "|", and keeps songs with an artist whose
+whole name is in the track's title or author. The song itself and second copies
+of a song are left out. It follows the "Also search my Cantus library" switch.
+
+The page asks with `libraryFirst: true`; `getRecommendation` (ipc/methods.py)
+runs both lookups together and drops a YouTube result that is the same video as
+a library song. If one side fails, the other is still shown. Autoplay doesn't
+use this and is unchanged.
+
+Tests: 9 unit tests (`test_issue20_library_recommendations.py`).
+
 ## Staging environment
 
 A second bot (`vocard-staging`, `docker-compose.staging.yml`) runs
