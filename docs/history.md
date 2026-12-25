@@ -143,3 +143,8 @@ IPv6 the same download works). The same day, searches started looking in
 your own Cantus library too: `/play` suggestions and the dashboard search
 show your songs first, and a typed `/play` plays from Cantus when a song
 there matches every word (60, issue #15) - **v0.11.0**.
+
+**25 Dec - one song at a time.** Clicking "add to queue" quickly while a
+song was still downloading could play one song while showing another, and
+skip the ones in between: each click started its own song. Now only one
+starts at a time (61, issue #17) - **v0.11.1**.

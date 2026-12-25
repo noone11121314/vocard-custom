@@ -3119,11 +3119,50 @@ Library songs are the usual private Cantus tracks (Patch 46): only the owner
 can queue them.
 
 Checked live against Cantus: exact, lower-case and accent-free searches find
-the song (Cantus's own search already ignores accents), about 250ms each. A
+the song, about 250ms each. (Correction, 19 Dec: Cantus only ignored case
+then; the accent-free hit was a title stored without accents. Cantus
+0.12.44 ignores accents too.) A
 hand-off note for the Cantus side (relevance order, an optional `match`
 field) was written outside the repo; nothing there is blocking.
 
 Tests: unit `test_issue15_cantus_search.py` (27).
+
+---
+
+## Patch 61 — Adding songs quickly plays the wrong audio (issue #17)
+
+User: clicking "add to queue" a little too fast sometimes plays one song's
+audio while another song's name is shown.
+
+**Cause:** starting a song can take seconds - `resolve_direct_track`
+downloads it first (Patch 11), and with yt-dlp blocked by YouTube each
+download now fails over to invidious-companion, about 4-8s. `do_next()`
+returned early only when a song was *playing* (`_current`), not while one
+was still *starting* (`_loading_track`). Every add in that window (dashboard
+`addTracks`, `/play`, turning autoplay on) called `do_next()` again; each
+call took the next song from the queue and sent its own play to Lavalink,
+which replaced the audio. The `trackLoading` / `trackUpdate` messages of the
+parallel calls arrived in any order, so the dashboard could show one song
+while another played, and the songs in between were skipped. Production
+logs, 23 Dec: four quick adds, four songs "playing" within two seconds and
+the queue position jumping to 4; 25 Dec: turning autoplay on while the first
+song downloaded started a second one three seconds later.
+
+**Fix:** `do_next()` is now a wrapper that runs the old body (`_do_next`)
+one at a time (`_advancing`). A call made while one runs sets
+`_advance_again` and returns; the running call runs `_do_next` once more
+when it's done. By then a song is playing, so that does nothing - unless the
+song already ended or failed, and then it moves on instead of stalling. The
+old body's own retries (Cantus song unavailable, an error, autoplay refill)
+call `_do_next` directly.
+
+Deployed straight to production as a bug fix, built from v0.11.0 plus this
+change only (the Cantus `match` change, #16, stays on staging).
+
+Tests: unit `test_issue17_one_do_next.py` (3) - adds while a song starts
+start nothing else and skip nothing; a song ending before the advance
+finishes still moves on; calls after it work as before. All three fail on
+the old code.
 
 ---
 

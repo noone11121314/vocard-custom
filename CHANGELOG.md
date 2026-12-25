@@ -17,6 +17,7 @@ grouped by topic instead.
 
 | Release | Date | Patches | Highlights |
 |---|---|---|---|
+| [v0.11.1](https://github.com/noone11121314/vocard-custom/releases/tag/v0.11.1) | 2026-12-25 | 61 (#17) | Fix: adding songs quickly no longer plays the wrong audio or skips songs |
 | [v0.11.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.11.0) | 2026-12-19 | 60 (#15) | Song searches also look in your own Cantus library |
 | [v0.10.0](https://github.com/noone11121314/vocard-custom/releases/tag/v0.10.0) | 2026-12-16 | 58-59 (#10, #14) | Autoplay on/off button on the Discord controller; anyone in the voice channel can toggle autoplay |
 | [v0.9.3](https://github.com/noone11121314/vocard-custom/releases/tag/v0.9.3) | 2026-11-12 | 57 (#13) | Fix: a misspelled search plays YouTube's corrected match instead of finding nothing |
@@ -69,6 +70,9 @@ grouped by topic instead.
   measured and boosts capped so they can't clip. (10, 26)
 
 ## Playback
+- Adding several songs quickly while one is still starting no longer plays
+  one song's audio under another's name or skips the songs in between: only
+  one song starts at a time. (61, issue #17)
 - Searches also look in your own Cantus library (option, on once Cantus is
   connected): `/play` suggestions and the dashboard search list your songs
   first, and a typed `/play` plays from your library when a song there matches

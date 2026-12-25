@@ -682,7 +682,31 @@ class Player(VoiceProtocol):
             await self.send_ws({"op": "cacheStats", **self._node.get_direct_resolve_cache_stats()})
 
     async def do_next(self):
-        """Processes the next track in the queue."""
+        """Processes the next track in the queue.
+
+        Issue #17: only one at a time. Starting a song can take seconds (it
+        is downloaded first), and every song added meanwhile used to start
+        another do_next: each took the next song from the queue and sent it
+        to Lavalink, so the last one sent was heard while the dashboard and
+        controller could show another, and the songs in between were
+        skipped. A call made while one is running is remembered instead and
+        run once that one is done - by then a song is playing, so it does
+        nothing, unless that song has already ended (then it moves on)."""
+        if getattr(self, "_advancing", False):
+            self._advance_again = True
+            return
+        self._advancing = True
+        try:
+            while True:
+                self._advance_again = False
+                await self._do_next()
+                if not self._advance_again:
+                    break
+        finally:
+            self._advancing = False
+            self._advance_again = False
+
+    async def _do_next(self):
         if self._current or self.is_playing or not self.channel:
             return
         
@@ -707,7 +731,7 @@ class Player(VoiceProtocol):
 
         if not track:
             if self.autoplay and await self.get_recommendations():
-                return await self.do_next()
+                return await self._do_next()
             if self.queue.is_empty:
                 self._schedule_inactive_cleanup_timer()
         else:
@@ -737,11 +761,11 @@ class Player(VoiceProtocol):
                     await self.context.channel.send(f"Skipped **{track.title}**: {e}", delete_after=30)
                 except Exception:
                     pass
-                return await self.do_next()
+                return await self._do_next()
             except Exception as e:
                 self._logger.error(f"Something went wrong while playing music in {self.guild.name}({self.guild.id})", exc_info=e)
                 await asyncio.sleep(5)
-                return await self.do_next()
+                return await self._do_next()
             finally:
                 self._loading_track = None
 
